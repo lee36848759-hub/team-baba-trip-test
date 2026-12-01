@@ -54,19 +54,23 @@ export async function runClub(tables, kakaoId, action, args) {
    return m;
  }
  const authWithBook_=auth_;
- async function kakaoPortSearch_(keyword){
+ async function kakaoPortSearch_(keyword,page=1,kindOnly){
    const key=Deno.env.get('KAKAO_REST_API_KEY');
-   if(!key)return [];
+   if(!key)return {items:[],more:false,unavailable:true};
    async function lookup(kind){
-     const res=await fetch('https://dapi.kakao.com/v2/local/search/'+kind+'.json?size=15&query='+encodeURIComponent(keyword),{headers:{Authorization:'KakaoAK '+key},signal:AbortSignal.timeout(3500)});
-     if(!res.ok)return [];
-     return (await res.json()).documents.map(p=>kind==='keyword'
-       ? {name:p.place_name,address:p.road_address_name||p.address_name,placeId:p.id,source:'kakao',lat:Number(p.y),lng:Number(p.x),query:keyword}
-       : {name:p.road_address?.address_name||p.address_name,address:p.address_name,source:'address',lat:Number(p.y),lng:Number(p.x),query:keyword});
+     const url=new URL('https://dapi.kakao.com/v2/local/search/'+kind+'.json');
+     url.search=new URLSearchParams({size:'15',page:String(page),query:keyword}).toString();
+     const res=await fetch(url,{headers:{Authorization:'KakaoAK '+key},signal:AbortSignal.timeout(4500)});
+     if(!res.ok)throw Error('Kakao Local '+res.status);
+     const {documents,meta}=await res.json();
+     const items=documents.map(p=>kind==='keyword'
+       ? {name:p.place_name,address:p.road_address_name||p.address_name,category:p.category_name,placeId:p.id,source:'kakao',lat:Number(p.y),lng:Number(p.x),query:keyword,page}
+       : {name:p.road_address?.address_name||p.address_name,address:p.address_name,source:'address',lat:Number(p.y),lng:Number(p.x),query:keyword,page});
+     return {items:items.filter(p=>p.name),more:!meta.is_end && page<3};
    }
-   const responses=await Promise.allSettled([lookup('keyword'),lookup('address')]);
-   return responses.flatMap(r=>r.status==='fulfilled'?r.value:[]).filter(p=>p.name&&p.address);
-
+   const responses=await Promise.allSettled((kindOnly?[kindOnly]:['keyword','address']).map(lookup));
+   const successes=responses.filter(r=>r.status==='fulfilled').map(r=>r.value);
+   return {items:successes.flatMap(r=>r.items),more:successes.some(r=>r.more),unavailable:successes.length<responses.length};
  }
 
 const DB = {
@@ -195,15 +199,15 @@ function searchBabaRanking(token,keyword,year){
     .slice(0,30).map(({nickname,count,rank})=>({nickname,count,rank}));
 }
 
-async function searchDeparturePorts(token,keyword){
+async function searchDeparturePorts(token,keyword,page){
   auth_(token);
   keyword=String(keyword||'').trim();
-  if(keyword.length<1||keyword.length>40)fail_('출항지 검색어는 1~40자로 입력하세요.');
-  try{
-    const results=await kakaoPortSearch_(keyword);
-    if(results.length)return [...results,...fallbackPortSearch_(keyword).filter(p=>!results.some(r=>r.name===p.name))];
-  }catch(e){Logger.log('Kakao Local search failed: '+e.message)}
-  return fallbackPortSearch_(keyword);
+  if(!keyword||keyword.length>100)fail_('장소나 주소를 1~100자로 입력하세요.');
+  const current=page??1;
+  if(!Number.isInteger(current)||current<1||current>3)fail_('검색 페이지를 확인해 주세요.');
+  const result=await kakaoPortSearch_(keyword,current);
+  if(current===1)result.items.push(...fallbackPortSearch_(keyword).filter(p=>!result.items.some(r=>r.name===p.name)));
+  return page===undefined?result.items:result;
 }
 
 function fallbackPortSearch_(keyword){
@@ -289,8 +293,10 @@ async function validatePort_(obj){
   }
   if((obj?.source==='kakao'&&obj?.placeId)||obj?.source==='address'){
     // 브라우저에서 전달한 장소 정보는 신뢰하지 않고 카카오 API에서 다시 확인합니다.
-    const found=await kakaoPortSearch_(String(obj.query||name).slice(0,100));
-    if(!found)fail_('카카오 장소 확인에 실패했습니다. API 설정을 확인해 주세요.');
+    const page=obj.page??1;
+    if(!Number.isInteger(page)||page<1||page>3)fail_('장소를 다시 검색해 주세요.');
+    const {items:found,unavailable}=await kakaoPortSearch_(String(obj.query||name).slice(0,100),page,obj.source==='address'?'address':'keyword');
+    if(unavailable)fail_('카카오 장소 확인에 실패했습니다. API 설정을 확인해 주세요.');
     const match=found.find(p=>obj.source==='address'?p.source==='address'&&p.address===obj.address:p.source==='kakao'&&p.placeId===String(obj.placeId));
     if(!match)fail_('선택한 장소를 다시 확인할 수 없습니다. 출항지를 재검색해 주세요.');
     return {departurePort:match.name,portAddress:match.address,portLat:match.lat,portLng:match.lng};
