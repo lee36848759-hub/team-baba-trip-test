@@ -1,6 +1,22 @@
 import { createHmac } from 'node:crypto';
 import { Buffer } from 'node:buffer';
 
+let loginAppKey;
+async function getLoginAppKey(){
+  if(loginAppKey)return loginAppKey;
+  const url=new URL('/auth/v1/authorize',Deno.env.get('SUPABASE_URL'));
+  url.searchParams.set('provider','kakao');
+  const response=await fetch(url,{redirect:'manual',signal:AbortSignal.timeout(4500)});
+  const location=response.headers.get('location');
+  await response.body?.cancel();
+  if(!location)throw Error('카카오 앱 설정 확인 필요');
+  const provider=new URL(location);
+  const key=provider.searchParams.get('client_id');
+  if(provider.origin!=='https://kauth.kakao.com'||provider.pathname!=='/oauth/authorize'||!/^[0-9a-f]{32}$/i.test(key||''))throw Error('카카오 앱 설정 확인 필요');
+  loginAppKey=key;
+  return key;
+}
+
 export async function runClub(tables, kakaoId, action, args) {
  const Logger=console;
  const PropertiesService={getScriptProperties:()=>({getProperty:key=>Deno.env.get(key)})};
@@ -55,12 +71,18 @@ export async function runClub(tables, kakaoId, action, args) {
  }
  const authWithBook_=auth_;
  async function kakaoPortSearch_(keyword,page=1,kindOnly){
-   const key=Deno.env.get('KAKAO_REST_API_KEY');
-   if(!key)return {items:[],more:false,unavailable:true};
+   const configured=Deno.env.get('KAKAO_REST_API_KEY');
+   let key=configured;
+   if(!key){try{key=await getLoginAppKey()}catch{return {items:[],more:false,unavailable:true}}}
    async function lookup(kind){
      const url=new URL('https://dapi.kakao.com/v2/local/search/'+kind+'.json');
      url.search=new URLSearchParams({size:'15',page:String(page),query:keyword}).toString();
-     const res=await fetch(url,{headers:{Authorization:'KakaoAK '+key},signal:AbortSignal.timeout(4500)});
+     const request=credential=>fetch(url,{headers:{Authorization:'KakaoAK '+credential},signal:AbortSignal.timeout(4500)});
+     let res=await request(key);
+     if(configured && [401,403].includes(res.status)){
+       const alternate=await getLoginAppKey();
+       if(alternate!==key){await res.body?.cancel();res=await request(alternate)}
+     }
      if(!res.ok)throw Error('Kakao Local '+res.status);
      const {documents,meta}=await res.json();
      const items=documents.map(p=>kind==='keyword'
