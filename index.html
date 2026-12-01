@@ -670,16 +670,31 @@ function showPastTrips(){
 }
 function memberTripCountForm(){
   const years=[...new Set([String(currentRankingYear()),...pastTrips().map(t=>String(t.date).slice(0,4)).filter(y=>/^\d{4}$/.test(y))])].sort().reverse();
-  return `<form class="card" id="memberTripCountForm"><h3>회원별 출조 횟수 검색</h3><p class="muted">출발일 기준으로 지난 출조를 일정당 1회로 셉니다. 확정 및 취소 승인 대기 기록을 포함합니다.</p><label for="memberTripYear">조회 연도</label><select id="memberTripYear"><option value="">전체 기간</option>${years.map(y=>`<option value="${y}">${y}년</option>`).join('')}</select><label for="memberTripQuery">회원 닉네임</label><div class="row"><input id="memberTripQuery" maxlength="30" placeholder="닉네임 일부 또는 전체"><button type="submit">검색</button></div><button class="secondary" type="button" id="memberTripAll">전체 회원 보기</button><div id="memberTripCounts" aria-live="polite"></div></form>`}
+  return `<form class="card" id="memberTripCountForm"><h3>회원별 출조 횟수 검색</h3><p class="muted">출발일 기준으로 지난 출조를 일정당 1회로 셉니다. 확정 및 취소 승인 대기 기록을 포함합니다.</p><label for="memberTripYear">조회 연도</label><select id="memberTripYear"><option value="">전체 기간</option>${years.map(y=>`<option value="${y}">${y}년</option>`).join('')}</select><label for="memberTripQuery">회원 닉네임</label><div class="row"><input id="memberTripQuery" maxlength="30" placeholder="닉네임 일부 또는 전체"><button type="submit">검색</button></div><button class="secondary" type="button" id="memberTripAll" aria-controls="memberTripCounts" aria-expanded="false">전체 회원 보기</button><div id="memberTripCounts" aria-live="polite"></div></form>`}
 function bindMemberTripCountForm(){
-  $('memberTripAll').onclick=()=>{$('memberTripQuery').value='';searchMemberTripCounts()};
-  $('memberTripYear').onchange=searchMemberTripCounts;
+  const toggle=$('memberTripAll');
+  toggle.onclick=()=>{
+    if(toggle.getAttribute('aria-expanded')==='true'){
+      $('memberTripCounts').replaceChildren();
+      $('memberTripCounts').hidden=true;
+      toggle.textContent='전체 회원 보기';
+      toggle.setAttribute('aria-expanded','false');
+      return;
+    }
+    $('memberTripQuery').value='';
+    searchMemberTripCounts();
+  };
+  $('memberTripYear').onchange=()=>{if(!$('memberTripCounts').hidden)searchMemberTripCounts()};
   $('memberTripCountForm').onsubmit=e=>{e.preventDefault();searchMemberTripCounts()};
 }
 function searchMemberTripCounts(){
   if(!admin())return;
   const query=$('memberTripQuery').value.trim().toLocaleLowerCase('ko');
   const output=$('memberTripCounts');
+  output.hidden=false;
+  const toggle=$('memberTripAll');
+  toggle.textContent=query?'전체 회원 보기':'전체 회원 숨기기';
+  toggle.setAttribute('aria-expanded',String(!query));
   const year=$('memberTripYear').value;
   const members=state.members.filter(m=>m.status!=='deleted'&&m.nickname.toLocaleLowerCase('ko').includes(query));
   const completed=new Set(pastTrips().filter(t=>!year||String(t.date).slice(0,4)===year).map(t=>String(t.id)));
