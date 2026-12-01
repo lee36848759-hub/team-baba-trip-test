@@ -79,6 +79,7 @@ async function kakaoLogin(){
 async function startClub(){
  const url=new URL(location.href);
  if(url.searchParams.get('view')==='membership')sessionStorage.setItem('baba-open-membership','1');
+ if(url.searchParams.get('view')==='member-counts')sessionStorage.setItem('baba-open-member-counts','1');
  const shared=url.searchParams.get('trip');
  if(shared && /^[a-f0-9-]{36}$/i.test(shared))sessionStorage.setItem('baba-shared-trip',shared);
  const fragment=new URLSearchParams(url.hash.slice(1));
@@ -157,6 +158,14 @@ async function refresh(){
     if(sessionStorage.getItem('baba-open-membership')){
       sessionStorage.removeItem('baba-open-membership');
       if(admin() && state.profile.status==='active')tab('admin');
+    }
+    if(sessionStorage.getItem('baba-open-member-counts')){
+      sessionStorage.removeItem('baba-open-member-counts');
+      if(admin() && state.profile.status==='active'){
+        tab('admin');
+        searchMemberTripCounts();
+        $('memberTripCountForm').scrollIntoView({block:'start'});
+      }
     }
     const sharedId=sessionStorage.getItem('baba-shared-trip');
     if(sharedId){
