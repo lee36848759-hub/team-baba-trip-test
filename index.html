@@ -654,9 +654,14 @@ function showPastTrips(){
   if(!admin()){active='trips';render();return;}
   active='past';
   const items=pastTrips().slice().sort((a,b)=>String(b.date).localeCompare(String(a.date)));
-  $('view').innerHTML=`<div class="actions"><button class="secondary" id="pastBackAdmin">← 운영진 관리</button></div><h2>지난 출조 목록 (${items.length}건)</h2><p class="muted">한국시간 기준 출조 종료일 다음 날부터 자동으로 이곳에 보관됩니다. 원본 일정과 신청자 명단은 삭제되지 않습니다.</p>`+(items.length?items.map(t=>`<div class="card"><h3>${esc(t.title)}</h3><div class="muted">${esc(tripDateRange(t))} · ${esc(t.boat)} · 등록자 ${esc(t.creatorNickname||'미확인')} · ${t.filled}/${t.capacity}명</div><div class="actions"><button class="secondary" data-past-detail="${esc(t.id)}">지난 출조 상세 · 신청자 명단</button></div></div>`).join(''):'<div class="card muted">지난 출조가 없습니다.</div>');
+  $('view').innerHTML=`<div class="actions"><button class="secondary" id="pastBackAdmin">← 운영진 관리</button></div><h2>지난 출조 목록 (${items.length}건)</h2>${memberTripCountForm()}<p class="muted">한국시간 기준 출조 종료일 다음 날부터 자동으로 이곳에 보관됩니다. 원본 일정과 신청자 명단은 삭제되지 않습니다.</p>`+(items.length?items.map(t=>`<div class="card"><h3>${esc(t.title)}</h3><div class="muted">${esc(tripDateRange(t))} · ${esc(t.boat)} · 등록자 ${esc(t.creatorNickname||'미확인')} · ${t.filled}/${t.capacity}명</div><div class="actions"><button class="secondary" data-past-detail="${esc(t.id)}">지난 출조 상세 · 신청자 명단</button></div></div>`).join(''):'<div class="card muted">지난 출조가 없습니다.</div>');
+  bindMemberTripCountForm();
   $('pastBackAdmin').onclick=()=>{if(babaNavStack.length)goBabaBack();else{active='admin';render()}};
   $('view').querySelectorAll('[data-past-detail]').forEach(b=>b.onclick=()=>showTripDetail(b.dataset.pastDetail));
+}
+function memberTripCountForm(){return `<form class="card" id="memberTripCountForm"><h3>회원별 출조 횟수 검색</h3><p class="muted">전체 기간의 지난 출조를 일정당 1회로 셉니다. 확정 및 취소 승인 대기 기록을 포함합니다.</p><label for="memberTripQuery">회원 닉네임</label><div class="row"><input id="memberTripQuery" maxlength="30" placeholder="닉네임 일부 또는 전체"><button type="submit">검색</button></div><div id="memberTripCounts" aria-live="polite"></div></form>`}
+function bindMemberTripCountForm(){
+  $('memberTripCountForm').onsubmit=e=>{e.preventDefault();searchMemberTripCounts()};
 }
 function searchMemberTripCounts(){
   if(!admin())return;
@@ -677,7 +682,7 @@ function searchMemberTripCounts(){
 function showAdmin(){
   if(!admin())return;
   $('view').innerHTML=`<h2>운영진 관리</h2><div class="card"><div class="row"><div><h3>지난 출조 목록</h3><p class="muted">출조일이 지난 일정과 신청자 명단을 확인할 수 있습니다.</p></div><button type="button" id="openPastTrips">지난 출조 보기</button></div></div>
-    <form class="card" id="memberTripCountForm"><h3>회원별 출조 횟수 검색</h3><p class="muted">전체 기간의 지난 출조를 일정당 1회로 셉니다. 확정 및 취소 승인 대기 기록을 포함합니다.</p><label for="memberTripQuery">회원 닉네임</label><div class="row"><input id="memberTripQuery" maxlength="30" placeholder="닉네임 일부 또는 전체"><button type="submit">검색</button></div><div id="memberTripCounts" aria-live="polite"></div></form>
+    ${memberTripCountForm()}
     ${superAdmin()?`<div class="card"><h3>회원 계정 관리</h3><p class="muted">닉네임으로 가입 회원을 검색해 비활성화, 재활성화 또는 삭제 처리할 수 있습니다. 기존 출조 기록은 보존됩니다. 진행 중인 신청과 양도 요청은 먼저 처리해야 합니다.</p><label>회원 닉네임 검색</label><div class="row"><input id="manageMemberQuery" placeholder="닉네임 입력" maxlength="30" style="margin-right:6px"><button type="button" id="manageMemberSearchBtn">검색</button></div><div id="manageMemberResults" class="muted">닉네임을 입력하고 검색해 주세요.</div></div>`:''}
     ${superAdmin()?`<div class="card" style="border:1px solid #c77b81"><h3>전체 출조 일정 초기화 · 최고관리자 전용</h3><p class="muted">모든 출조 일정(지난 일정 포함)을 화면에서 숨깁니다. 신청·대기·취소 요청·양도 기록과 회원 정보는 시트에 그대로 보존됩니다.</p><p class="muted">초기화 대상: <b>${state.trips.length}건</b> · 실행 전 구글 시트를 백업해 주세요.</p><button type="button" class="danger" id="archiveAllTripsBtn">전체 일정 초기화</button></div>`:''}
     <div class="card"><h3>신청 승인 관리</h3><p class="muted">미처리 신청만 표시됩니다. 승인하면 이 목록에서 자동으로 사라지며 확정 명단은 출조 상세보기에서 확인할 수 있습니다.</p>${approvalGroupsHtml()}</div>
@@ -693,7 +698,7 @@ function showAdmin(){
     $('manageMemberQuery').addEventListener('keydown',e=>{if(e.key==='Enter')searchManagedMembersUI()});
   }
   $('openPastTrips').onclick=showPastTrips;
-  $('memberTripCountForm').onsubmit=e=>{e.preventDefault();searchMemberTripCounts()};
+  bindMemberTripCountForm();
   bindCancelDecisionButtons($('view'));
   loadTransfers();
   loadCancellations();
