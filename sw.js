@@ -1,7 +1,7 @@
 const scope = self.registration.scope;
 const config = new URL('config.js', scope).href;
-const cacheName = 'baba-club-shell-v12-' + scope;
-const assets = ['./','./index.html','./app.js','./trip-push.js','./manifest.json','./icon192.png','./icon512.png'];
+const cacheName = 'baba-club-shell-v13-' + scope;
+const assets = ['./','./index.html','./app.js','./trip-push.js','./manifest.json','./baba-logo-192.png','./baba-logo-512.png'];
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
@@ -44,7 +44,7 @@ self.addEventListener('push', event => {
   const change = event.data.json();
   if (change.kind!=='membership' && !/^[a-f0-9-]{36}$/i.test(change.trip)) return;
   event.waitUntil(self.registration.showNotification(change.title || '팀바바 출조', {
-    body: change.body, icon: new URL('icon192.png', scope).href,
+    body: change.body, icon: new URL('baba-logo-192.png', scope).href,
     tag: 'baba-event-' + change.id, data: {trip: change.trip,kind:change.kind}
   }));
 });
