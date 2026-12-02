@@ -1040,7 +1040,7 @@ async function launchBabaGameFromTrips(){
     if(!response || typeof response.url!=='string' || !/^https:\/\/lee36848759-hub\.github\.io\/baba-fishing-game\/#launch=/.test(response.url))
       throw new Error('게임 접속 주소를 확인할 수 없습니다.');
     const gameUrl=new URL(response.url);
-    gameUrl.searchParams.set('v','3112');
+    gameUrl.searchParams.set('v','3113');
     if(gameWindow && !gameWindow.closed){gameWindow.location.replace(gameUrl.href);}
     else {window.location.assign(gameUrl.href);}
   }catch(e){
