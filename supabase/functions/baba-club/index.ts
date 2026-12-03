@@ -11,6 +11,26 @@ const headers = {
 function reply(value: unknown, status = 200) {
   return Response.json(value, { status, headers });
 }
+async function checkMember(authorization: string) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const response = await fetch(Deno.env.get('SUPABASE_URL') + '/auth/v1/user', {
+        headers: {authorization, apikey: Deno.env.get('SUPABASE_ANON_KEY')!},
+        signal: AbortSignal.timeout(5000)
+      });
+      if (response.ok) {
+        const {id} = await response.json();
+        if (typeof id === 'string' && id) return {id};
+      } else {
+        await response.body?.cancel();
+        if (response.status === 401 || response.status === 403) return {status: 401};
+        if (response.status < 500) break;
+      }
+    } catch { /* Retry only the read-only identity check. */ }
+    if (!attempt) await new Promise(resolve => setTimeout(resolve, 350));
+  }
+  return {status: 503};
+}
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response(null, {headers});
   if (req.method !== 'POST') return reply({},405);
@@ -31,11 +51,12 @@ Deno.serve(async req => {
   const authorization=req.headers.get('authorization') || '';
   if (!authorization.startsWith('Bearer ')) return reply({error:'카카오 로그인이 필요합니다.'},401);
   try {
-    const auth=await fetch(Deno.env.get('SUPABASE_URL')+'/auth/v1/user',{
-      headers:{authorization,apikey:Deno.env.get('SUPABASE_ANON_KEY')!}
-    });
-    if (!auth.ok) return reply({error:'카카오 로그인이 필요합니다.'},401);
-    const {id}=await auth.json();
+    const member = await checkMember(authorization);
+    if (!member.id) {
+      if (member.status === 401) return reply({error:'카카오 로그인이 필요합니다.'},401);
+      return reply({error:'회원 확인 서버 연결이 지연되고 있어. 잠시 후 데이터 새로고침을 눌러 줘.'},503);
+    }
+    const id = member.id;
     const {action,args}=await req.json();
     if(typeof action!=='string'||!Array.isArray(args)||args.length>8) return reply({},400);
     const result=await sql.begin(async tx=>{
