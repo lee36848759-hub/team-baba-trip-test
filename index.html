@@ -18,7 +18,7 @@ body.baba-back-visible .wrap{padding-bottom:120px}
 .trip-date-line{display:block;white-space:normal;overflow-wrap:break-word}
 .trip-date-separator{font-size:15px;line-height:1.1;color:#47758a;margin:2px 0}
 .baba-rules{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.85;font-size:14px;color:#243e4d}.baba-rules h2{margin-bottom:12px}</style></head><body><header><div style="max-width:850px;margin:auto"><strong>🎣 TEAM BABA</strong><small>Fishing Clubs · 출조 통합 관리</small></div></header><main class="wrap">
-<section id="clubStartup" class="card" aria-live="polite"><h2>출조 프로그램 연결 중</h2><p>회원 정보와 출조 일정을 확인하고 있어.</p><button type="button" class="secondary" onclick="location.reload()">다시 연결</button></section>
+<section id="clubStartup" class="card" aria-live="polite"><h2>출조 프로그램 연결 중</h2><p id="clubStartupStep">로그인 모듈을 불러오는 중이야.</p><button type="button" class="secondary" onclick="location.reload()">다시 연결</button></section>
 <section id="loginPanel" class="card hidden"><h2>회원 로그인</h2><p id="loginNotice" role="status" hidden></p><button type="button" id="kakaoLoginButton" onclick="kakaoLogin()" style="background:#FEE500;color:#191919;width:100%;margin-bottom:12px">카카오로 로그인 / 회원가입</button></section>
 <section id="appPanel" class="hidden"><div class="card row"><div><b id="hello"></b><div class="muted" id="role"></div></div><div class="actions" style="margin-top:0"><button type="button" class="secondary" id="reloadDataButton" onclick="reloadBabaData()" title="다른 회원이 수정한 최신 출조 일정과 신청 현황을 불러옵니다">↻ 데이터 새로고침</button><button class="secondary" onclick="signOut()">로그아웃</button></div></div><div class="grid" id="stats"></div><div id="rankingPreview"></div><nav class="tabs"><button id="tab-trips" onclick="tab('trips')">출조 일정</button><button id="tab-create" onclick="tab('create')">출조 등록</button><button id="tab-mine" onclick="tab('mine')">내 신청</button><button id="tab-ranking" onclick="tab('ranking')">🏆 출조왕</button><button id="tab-rules" onclick="tab('rules')">📜 회칙</button><button type="button" id="babaGameEntry" onclick="launchBabaGameFromTrips()">🎣 바바 대물낚시</button><button id="tab-account" onclick="tab('account')">계정</button><button id="tab-admin" onclick="tab('admin')">운영진</button><button id="tab-roster" onclick="tab('roster')">전체 명부</button></nav><p class="muted" style="margin:-7px 0 12px;text-align:center">🎣 바바 대물낚시: 회원별 하루 20회 도전 가능</p><div id="view"></div></section>
 </main><button type="button" id="floatingBack" class="secondary" onclick="goBabaBack()" aria-label="이전 화면으로 돌아가기">← 뒤로가기</button><div id="toast" role="status"></div><script src="./config.js"></script><script>
@@ -77,6 +77,29 @@ async function kakaoLogin(){
   if(error)throw error;
  }catch(e){button.disabled=false;showLoginNotice(loginFailure(e.message))}
 }
+async function startupStep(message, work, milliseconds) {
+ const label=$('clubStartupStep');
+ label.textContent=message;
+ let timer;
+ try {
+   return await Promise.race([work(),new Promise((_,reject)=>{
+     timer=setTimeout(()=>reject(new Error(message+' 연결 시간이 초과됐어.')),milliseconds);
+   })]);
+ } finally {clearTimeout(timer);}
+}
+async function loadClubClient(){
+ try {
+   return await startupStep('로그인 모듈을 불러오는 중이야.',()=>import('https://esm.sh/@supabase/supabase-js@2.49.4'),6000);
+ } catch {
+   return await startupStep('다른 경로로 로그인 모듈을 불러오는 중이야.',()=>new Promise((resolve,reject)=>{
+     const script=document.createElement('script');
+     script.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js';
+     script.onload=()=>window.supabase?.createClient?resolve(window.supabase):reject(new Error('로그인 모듈을 읽지 못했어.'));
+     script.onerror=()=>reject(new Error('로그인 모듈을 불러오지 못했어.'));
+     document.head.append(script);
+   }),8000);
+ }
+}
 async function startClub(){
  const url=new URL(location.href);
  if(url.searchParams.get('view')==='membership')sessionStorage.setItem('baba-open-membership','1');
@@ -87,18 +110,19 @@ async function startClub(){
  const field=name=>url.searchParams.get(name)||fragment.get(name)||'';
  const code=field('code');
  const failure=[field('error'),field('error_code'),field('error_description')].filter(Boolean).join(' ');
- const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.49.4');
+ const {createClient}=await loadClubClient();
  clubClient=createClient(BABA.url,BABA.key,{auth:{storageKey:'baba-test-auth',flowType:'pkce',detectSessionInUrl:false}});
  if(code||failure)history.replaceState({},'',url.pathname);
  if(failure){showLoginNotice(loginFailure(failure));return;}
  if(code){
-   const {error}=await clubClient.auth.exchangeCodeForSession(code);
+   const {error}=await startupStep('카카오 로그인 결과를 확인하고 있어.',()=>clubClient.auth.exchangeCodeForSession(code),18000);
    if(error){showLoginNotice(loginFailure(error.message));return;}
  }
- const {data,error}=await clubClient.auth.getSession();
+ const {data,error}=await startupStep('저장된 로그인 정보를 확인하고 있어.',()=>clubClient.auth.getSession(),16000);
  if(error)throw error;
  token=data.session?.user.id||'';
  clubClient.auth.onAuthStateChange((event,s)=>{if((s?.user.id||'')!==token)location.reload()});
+ $('clubStartupStep').textContent='출조 일정을 불러오는 중이야.';
  await refresh();
 }
 
@@ -130,7 +154,7 @@ async function refresh(){
     if(!requestedToken){$('loginPanel').classList.remove('hidden');$('appPanel').classList.add('hidden');return;}
     // 첫 화면은 최소 인증 정보만 먼저 받아 표시합니다.
     // 최종 데이터가 도착할 때까지 출조 신청/관리 메뉴는 열지 않습니다.
-    const result=await call('data',requestedToken,true);
+    const result=await startupStep('출조 일정을 불러오는 중이야.',()=>call('data',requestedToken,true),20000);
     const quick=result;
     if(token!==requestedToken)return;
     if(!quick||!quick.profile||!quick.profile.id)throw new Error('초기 회원정보를 불러오지 못했습니다.');
@@ -1020,7 +1044,10 @@ async function loadPendingKakaoUI(){
  out.querySelectorAll('[data-kakao-id]').forEach(b=>b.onclick=async()=>{if(!confirm('이 회원의 가입을 '+(b.dataset.kakaoAccept==='true'?'승인':'반려')+'하시겠습니까?'))return;try{await call('decideKakaoMember',token,b.dataset.kakaoId,b.dataset.kakaoAccept==='true');const panel=$('kakaoPendingList')?.closest('.card');if(panel)panel.remove();await loadPendingKakaoUI();msg('처리 완료')}catch(e){msg(e.message)}});
  }catch(e){const out=$('kakaoPendingList');if(out)out.textContent=e.message;}
 }
-startClub().catch(()=>showLoginNotice('출조 프로그램에 연결하지 못했어. 잠시 후 다시 시도해 줘.')).finally(()=>$('clubStartup').hidden=true);
+startClub().then(()=>$('clubStartup').hidden=true).catch(error=>{
+ $('clubStartup').querySelector('h2').textContent='출조 프로그램 연결 지연';
+ $('clubStartupStep').textContent=(error?.message||'연결하지 못했어.')+' 다시 연결을 눌러 줘.';
+});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
 
 // 낚시 게임은 사용자가 버튼을 누른 경우에만 실행합니다.
