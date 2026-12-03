@@ -1,6 +1,6 @@
 const scope = self.registration.scope;
 const config = new URL('config.js', scope).href;
-const cacheName = 'baba-club-shell-v13-' + scope;
+const cacheName = 'baba-club-shell-v14-' + scope;
 const assets = ['./','./index.html','./app.js','./trip-push.js','./manifest.json','./baba-logo-192.png','./baba-logo-512.png'];
 
 self.addEventListener('install', event => {
@@ -24,16 +24,18 @@ self.addEventListener('fetch', event => {
   event.respondWith((async () => {
     const cache = await caches.open(cacheName);
     if (url.href === config || event.request.mode === 'navigate' || url.href === scope || url.href === new URL('index.html', scope).href) {
+      const controller = new AbortController();
+      const saved = await cache.match(event.request);
+      const timer = saved && setTimeout(() => controller.abort(), 3000);
       try {
-        const response = await fetch(event.request, {cache:'no-store'});
+        const response = await fetch(event.request, {cache:'no-store',signal:controller.signal});
         if (!response.ok) throw new Error('App resource unavailable');
         await cache.put(event.request, response.clone());
         return response;
       } catch (error) {
-        const saved = await cache.match(event.request);
         if (saved) return saved;
         throw error;
-      }
+      } finally {clearTimeout(timer);}
     }
     return await cache.match(event.request) || fetch(event.request);
   })());
