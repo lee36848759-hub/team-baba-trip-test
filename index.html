@@ -18,7 +18,7 @@ body.baba-back-visible .wrap{padding-bottom:120px}
 .trip-date-line{display:block;white-space:normal;overflow-wrap:break-word}
 .trip-date-separator{font-size:15px;line-height:1.1;color:#47758a;margin:2px 0}
 .baba-rules{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.85;font-size:14px;color:#243e4d}.baba-rules h2{margin-bottom:12px}</style></head><body><header><div style="max-width:850px;margin:auto"><strong>🎣 TEAM BABA</strong><small>Fishing Clubs · 출조 통합 관리</small></div></header><main class="wrap">
-<section id="clubStartup" class="card" aria-live="polite"><h2>출조 프로그램 연결 중</h2><p id="clubStartupStep">로그인 모듈을 불러오는 중이야.</p><button type="button" class="secondary" onclick="location.reload()">다시 연결</button></section>
+<section id="clubStartup" class="card" aria-live="polite"><h2>출조 프로그램 연결 중</h2><p id="clubStartupStep">로그인 모듈을 불러오는 중이야.</p></section>
 <section id="loginPanel" class="card hidden"><h2>회원 로그인</h2><p id="loginNotice" role="status" hidden></p><button type="button" id="kakaoLoginButton" onclick="kakaoLogin()" style="background:#FEE500;color:#191919;width:100%;margin-bottom:12px">카카오로 로그인 / 회원가입</button></section>
 <section id="appPanel" class="hidden"><div class="card row"><div><b id="hello"></b><div class="muted" id="role"></div></div><div class="actions" style="margin-top:0"><button type="button" class="secondary" id="reloadDataButton" onclick="reloadBabaData()" title="다른 회원이 수정한 최신 출조 일정과 신청 현황을 불러옵니다">↻ 데이터 새로고침</button><button class="secondary" onclick="signOut()">로그아웃</button></div></div><div class="grid" id="stats"></div><div id="rankingPreview"></div><nav class="tabs"><button id="tab-trips" onclick="tab('trips')">출조 일정</button><button id="tab-create" onclick="tab('create')">출조 등록</button><button id="tab-mine" onclick="tab('mine')">내 신청</button><button id="tab-ranking" onclick="tab('ranking')">🏆 출조왕</button><button id="tab-rules" onclick="tab('rules')">📜 회칙</button><button type="button" id="babaGameEntry" onclick="launchBabaGameFromTrips()">🎣 바바 대물낚시</button><button id="tab-account" onclick="tab('account')">계정</button><button id="tab-admin" onclick="tab('admin')">운영진</button><button id="tab-roster" onclick="tab('roster')">전체 명부</button></nav><p class="muted" style="margin:-7px 0 12px;text-align:center">🎣 바바 대물낚시: 회원별 하루 20회 도전 가능</p><div id="view"></div></section>
 </main><button type="button" id="floatingBack" class="secondary" onclick="goBabaBack()" aria-label="이전 화면으로 돌아가기">← 뒤로가기</button><div id="toast" role="status"></div><script src="./config.js"></script><script>
@@ -1046,7 +1046,7 @@ async function loadPendingKakaoUI(){
 }
 startClub().then(()=>$('clubStartup').hidden=true).catch(error=>{
  $('clubStartup').querySelector('h2').textContent='출조 프로그램 연결 지연';
- $('clubStartupStep').textContent=(error?.message||'연결하지 못했어.')+' 다시 연결을 눌러 줘.';
+ $('clubStartupStep').textContent=(error?.message||'연결하지 못했어.')+' 잠시 후 출조 프로그램을 다시 열어 줘.';
 });
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
 
