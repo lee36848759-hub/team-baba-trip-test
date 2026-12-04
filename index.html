@@ -199,9 +199,18 @@ async function refresh(){
   }
 }
 let babaNavStack=[],babaScreen={kind:'tab',name:'trips'},babaNavigatingBack=false;
+function findTripListButton(id){
+  return Array.from($('view').querySelectorAll('[data-trip-detail],[data-mine-detail],[data-past-detail]'))
+    .find(button=>(button.dataset.tripDetail||button.dataset.mineDetail||button.dataset.pastDetail)===String(id));
+}
 function babaPush(next){
   if(!babaNavigatingBack && (babaScreen.kind!==next.kind || babaScreen.name!==next.name || babaScreen.id!==next.id)){
-    babaNavStack.push({...babaScreen});if(babaNavStack.length>25)babaNavStack.shift();
+    const origin={...babaScreen,scrollY:window.scrollY};
+    if(next.kind==='detail'){
+      const anchor=findTripListButton(next.id);
+      if(anchor){origin.tripAnchor=next.id;origin.anchorTop=anchor.getBoundingClientRect().top}
+    }
+    babaNavStack.push(origin);if(babaNavStack.length>25)babaNavStack.shift();
   }
   babaScreen=next;updateBabaBack();
 }
@@ -215,6 +224,9 @@ function goBabaBack(){
     else if(target.kind==='transfer'){active='mine';transfer(target.id)}
     else if(target.name==='past')showPastTrips();
     else {active=target.name||'trips';babaScreen={kind:'tab',name:active};render()}
+    const anchor=target.tripAnchor && findTripListButton(target.tripAnchor);
+    const top=anchor ? window.scrollY+anchor.getBoundingClientRect().top-target.anchorTop : target.scrollY;
+    if(Number.isFinite(top))window.scrollTo({top,behavior:'instant'});
   }finally{babaNavigatingBack=false;updateBabaBack()}
 }
 function tab(name){if(name==='apply')name='trips';if(pendingMember()&&!['trips','ranking','rules','account','roster'].includes(name))return msg('운영진 승인 후 이용할 수 있습니다.');babaPush({kind:'tab',name});active=name;render()}
