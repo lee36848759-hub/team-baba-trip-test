@@ -21,19 +21,31 @@ async function deliver(){
   const pair=await keys();
   const jobs=await sql`with batch as (
     select id from baba_migration.push_jobs where due<=now() order by id limit 30 for update skip locked
-  ) update baba_migration.push_jobs j set due=now()+interval '2 minutes',attempts=attempts+1
+  ), claimed as (
+    update baba_migration.push_jobs j set due=now()+interval '2 minutes',attempts=attempts+1
     from batch,baba_migration.push_devices d where j.id=batch.id and j.device_id=d.id
-    returning j.*,d.subscription,d.member_id`;
+    returning j.*,d.subscription,d.member_id
+  )
+  select c.*, exists(
+    select 1 from baba_migration.club_rows m
+    where m.bucket='Members' and m.id=c.member_id and m.payload->>'status'='active' and (
+      (c.trip_id is null and m.payload->>'role' in ('admin','staff'))
+      or exists(
+        select 1 from baba_migration.club_rows t
+        where t.bucket='Trips' and t.id=c.trip_id and t.payload->>'status'<>'deleted' and (
+          m.payload->>'role' in ('admin','staff') or m.id=coalesce(nullif(t.payload->>'creatorId',''),(
+            select a.payload->>'actorId' from baba_migration.club_rows a
+            where a.bucket='Audit' and a.payload->>'action'='CREATE_TRIP'
+              and a.payload->>'entity'='Trips' and a.payload->>'entityId'=t.id
+            order by a.ord desc limit 1
+          ))
+        )
+      )
+    )
+  ) as eligible from claimed c`;
   await Promise.all(jobs.map(async j=>{
     try{
-      const [eligible]=await sql`select 1 from baba_migration.club_state s,
-        jsonb_array_elements(s.tables->'Members') m
-        where m->>'id'=${j.member_id} and m->>'status'='active' and (
-          (${j.trip_id}::text is null and m->>'role' in ('admin','staff'))
-          or exists(select from jsonb_array_elements(s.tables->'Trips') t where t->>'id'=${j.trip_id}
-            and t->>'status'<>'deleted' and (m->>'role' in ('admin','staff') or baba_migration.trip_creator(t,s.tables)=m->>'id'))
-        )`;
-      if(eligible)await push.sendNotification(j.subscription,JSON.stringify({id:String(j.id),trip:j.trip_id,kind:j.trip_id?'trip':'membership',title:j.title,body:j.body}),{
+      if(j.eligible)await push.sendNotification(j.subscription,JSON.stringify({id:String(j.id),trip:j.trip_id,kind:j.trip_id?'trip':'membership',title:j.title,body:j.body}),{
         TTL:3600,timeout:8000,vapidDetails:{subject:site,...pair}
       });
       await sql`delete from baba_migration.push_jobs where id=${j.id}`;
@@ -59,9 +71,9 @@ Deno.serve(async req=>{
     const auth=await fetch(Deno.env.get('SUPABASE_URL')+'/auth/v1/user',{headers:{authorization,apikey:Deno.env.get('SUPABASE_ANON_KEY')!}});
     if(!auth.ok)return reply({},401);
     const {id}=await auth.json();
-    const [member]=await sql`select m->>'id' id from auth.identities i,baba_migration.club_state s,
-      jsonb_array_elements(s.tables->'Members') m where i.user_id=${id}::uuid and i.provider='kakao'
-      and i.provider_id=m->>'kakaoId' and m->>'status'='active'`;
+    const [member]=await sql`select m.id from auth.identities i join baba_migration.club_rows m
+      on m.bucket='Members' and m.payload->>'kakaoId'=i.provider_id and m.payload->>'status'='active'
+      where i.user_id=${id}::uuid and i.provider='kakao'`;
     if(!member)return reply({},403);
     if(action==='key')return reply({key:(await keys()).publicKey});
     if(action==='off'){

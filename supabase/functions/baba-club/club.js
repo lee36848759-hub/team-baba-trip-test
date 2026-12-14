@@ -17,12 +17,13 @@ async function getLoginAppKey(){
   return key;
 }
 
-export async function runClub(tables, kakaoId, action, args) {
+const kst = new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'});
+export async function runClub(tables, kakaoId, action, args, ports = {}) {
  const Logger=console;
  const PropertiesService={getScriptProperties:()=>({getProperty:key=>Deno.env.get(key)})};
  const Utilities={
    getUuid:()=>crypto.randomUUID(),
-   formatDate:(date,zone)=>new Intl.DateTimeFormat('sv-SE',{timeZone:zone}).format(date),
+   formatDate:date=>kst.format(date),
    Charset:{UTF_8:'utf8'},
    base64EncodeWebSafe:value=>Buffer.from(value).toString('base64url'),
    computeHmacSha256Signature:(value,key)=>createHmac('sha256',key).update(value).digest()
@@ -143,7 +144,7 @@ function data(token, deferRanking){
  const ranking=deferRanking?null:babaRanking_(rankingYear,{trips:tripRows,registrations:all,members:membersRows});
  const myRanking=ranking?ranking.find(x=>x.id===String(m.id)):null;mark(deferRanking?'rankingDeferred':'ranking');
  mark('response');console.log('[BABA_INITIAL_DATA] '+marks.join(' | '));
- return JSON.parse(JSON.stringify({profile:profile_(m),todayKst:today,trips,regs,payments:[],rankingYear,transferHistory,rankingTop:ranking?ranking.slice(0,10).map(({nickname,count,rank})=>({nickname,count,rank})):null,myRanking:myRanking?{rank:myRanking.rank,count:myRanking.count}:null,members:isAdmin?membersRows.filter(x=>x.status!=='deleted').map(x=>({id:x.id,nickname:x.nickname,role:x.role,status:x.status,unpaidCount:Number(x.unpaidCount||0),restrictedUntil:x.restrictedUntil||''})):[]}));
+ return {profile:profile_(m),todayKst:today,trips,regs,payments:[],rankingYear,transferHistory,rankingTop:ranking?ranking.slice(0,10).map(({nickname,count,rank})=>({nickname,count,rank})):null,myRanking:myRanking?{rank:myRanking.rank,count:myRanking.count}:null,members:isAdmin?membersRows.filter(x=>x.status!=='deleted').map(x=>({id:x.id,nickname:x.nickname,role:x.role,status:x.status,unpaidCount:Number(x.unpaidCount||0),restrictedUntil:x.restrictedUntil||''})):[]};
 }
 
 function date_(v){if(v instanceof Date)return Utilities.formatDate(v,TZ,'yyyy-MM-dd');return String(v||'').slice(0,10)}
@@ -314,6 +315,9 @@ async function validatePort_(obj){
     return {departurePort:name,portAddress:address,portLat:'',portLng:''};
   }
   if((obj?.source==='kakao'&&obj?.placeId)||obj?.source==='address'){
+    // Only reuse a server lookup made for this exact request before locking.
+    if(ports.checked?.has(obj))return ports.checked.get(obj);
+    if(ports.locked)fail_('출항지를 다시 확인해 주세요.');
     // 브라우저에서 전달한 장소 정보는 신뢰하지 않고 카카오 API에서 다시 확인합니다.
     const page=obj.page??1;
     if(!Number.isInteger(page)||page<1||page>3)fail_('장소를 다시 검색해 주세요.');
@@ -321,7 +325,9 @@ async function validatePort_(obj){
     if(unavailable)fail_('카카오 장소 확인에 실패했습니다. API 설정을 확인해 주세요.');
     const match=found.find(p=>obj.source==='address'?p.source==='address'&&p.address===obj.address:p.source==='kakao'&&p.placeId===String(obj.placeId));
     if(!match)fail_('선택한 장소를 다시 확인할 수 없습니다. 출항지를 재검색해 주세요.');
-    return {departurePort:match.name,portAddress:match.address,portLat:match.lat,portLng:match.lng};
+    const resolved={departurePort:match.name,portAddress:match.address,portLat:match.lat,portLng:match.lng};
+    ports.checked?.set(obj,resolved);
+    return resolved;
   }
   const match=BABA_PORTS_.find(([n,region])=>n===name&&(!obj?.address||String(obj.address).startsWith(region+' ·')));
   if(!match)fail_('출항지 검색 결과에서 장소를 선택해 주세요.');

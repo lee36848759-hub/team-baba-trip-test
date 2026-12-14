@@ -23,10 +23,12 @@ body.baba-back-visible .wrap{padding-bottom:120px}
 <section id="appPanel" class="hidden"><div class="card row"><div><b id="hello"></b><div class="muted" id="role"></div></div><div class="actions" style="margin-top:0"><button type="button" class="secondary" id="reloadDataButton" onclick="reloadBabaData()" title="다른 회원이 수정한 최신 출조 일정과 신청 현황을 불러옵니다">↻ 데이터 새로고침</button><button class="secondary" onclick="signOut()">로그아웃</button></div></div><div class="grid" id="stats"></div><div id="rankingPreview"></div><nav class="tabs"><button id="tab-trips" onclick="tab('trips')">출조 일정</button><button id="tab-create" onclick="tab('create')">출조 등록</button><button id="tab-mine" onclick="tab('mine')">내 신청</button><button id="tab-ranking" onclick="tab('ranking')">🏆 출조왕</button><button id="tab-rules" onclick="tab('rules')">📜 회칙</button><button type="button" id="babaGameEntry" onclick="launchBabaGameFromTrips()">🎣 바바 대물낚시</button><button id="tab-account" onclick="tab('account')">계정</button><button id="tab-admin" onclick="tab('admin')">운영진</button><button id="tab-roster" onclick="tab('roster')">전체 명부</button></nav><p class="muted" style="margin:-7px 0 12px;text-align:center">🎣 바바 대물낚시: 회원별 하루 20회 도전 가능</p><div id="view"></div></section>
 </main><button type="button" id="floatingBack" class="secondary" onclick="goBabaBack()" aria-label="이전 화면으로 돌아가기">← 뒤로가기</button><div id="toast" role="status"></div><script src="./config.js"></script><script>
 let chosenPort=null,editChosenPort=null,portSearchResults=[];let token='',state=null,active='trips';const $=id=>document.getElementById(id);const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const fullDate=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s||''));if(!m)return String(s||'날짜 미확인');const d=new Date(Number(m[1]),Number(m[2])-1,Number(m[3]));if(d.getFullYear()!==Number(m[1])||d.getMonth()!==Number(m[2])-1||d.getDate()!==Number(m[3]))return String(s);return `${m[1]}년 ${Number(m[2])}월 ${Number(m[3])}일 (${['일','월','화','수','목','금','토'][d.getDay()]})`};// 7/8물때식: 음력 날짜 기반의 관용 물때명. 실제 조석 예보(API)와 별개입니다.
+let tideFormatter;
 const tideFromDate=date=>{
   if(!/^\d{4}-\d{2}-\d{2}$/.test(String(date||'')))return null;
   try{
-    const parts=new Intl.DateTimeFormat('en-u-ca-chinese',{month:'numeric',day:'numeric',timeZone:'Asia/Seoul'}).formatToParts(new Date(date+'T03:00:00Z'));
+    if(!tideFormatter)tideFormatter=new Intl.DateTimeFormat('en-u-ca-chinese',{month:'numeric',day:'numeric',timeZone:'Asia/Seoul'});
+    const parts=tideFormatter.formatToParts(new Date(date+'T03:00:00Z'));
     const day=Number(parts.find(x=>x.type==='day')?.value);
     if(!Number.isInteger(day)||day<1||day>30)return null;
     const n=((day-1)%15)+1;
@@ -37,18 +39,59 @@ const tideFromDate=date=>{
 };
 const tideText=t=>{const v=tideFromDate(t?.date);return v?`7물때식: ${esc(v.seven)} · 8물때식: ${esc(v.eight)}`:'물때: 계산 불가 (날짜 확인)'};
 const tideDetail=t=>{const v=tideFromDate(t?.date);return v?`7물때식 ${esc(v.seven)} / 8물때식 ${esc(v.eight)} <span class="muted">(음력일 기반 계산)</span>`:'물때 계산 불가'};
-const money=n=>Number(n||0).toLocaleString('ko-KR')+'원';const pendingMember=()=>state?.profile?.status==='pending';const admin=()=>Boolean(state?.profile&&['admin','staff'].includes(state.profile.role));const superAdmin=()=>Boolean(state?.profile&&state.profile.role==='admin');const canEditTrip=t=>Boolean(t&&(admin()||(String(t.creatorId||'').trim()&&String(t.creatorId)===String(state?.profile?.id))));const todayKst=()=>state?.todayKst||new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());const isPastTrip=t=>Boolean(t?.date&&String(t.endDate||t.date)<todayKst());const visibleTrips=()=>Array.isArray(state?.trips)?state.trips.filter(t=>t.status!=='deleted'&&!isPastTrip(t)):[];const validMyTrips=()=>Array.isArray(state?.trips)?state.trips.filter(t=>t.status!=='deleted'&&!isPastTrip(t)):[];const tripDateRange=t=>t.endDate&&t.endDate!==t.date?fullDate(t.date)+' ~ '+fullDate(t.endDate):fullDate(t.date);const tripDateDisplay=t=>t.endDate&&t.endDate!==t.date?'<div class="trip-date-line">'+esc(fullDate(t.date))+'</div><div class="trip-date-separator">↓</div><div class="trip-date-line">'+esc(fullDate(t.endDate))+'</div>':'<div class="trip-date-line">'+esc(fullDate(t.date))+'</div>'; const pastTrips=()=>Array.isArray(state?.trips)?state.trips.filter(t=>t.status!=='deleted'&&isPastTrip(t)):[];function msg(s){const el=$('toast');el.textContent=s;el.style.display='block';setTimeout(()=>el.style.display='none',4000)}
+const money=n=>Number(n||0).toLocaleString('ko-KR')+'원';const pendingMember=()=>state?.profile?.status==='pending';const admin=()=>Boolean(state?.profile&&['admin','staff'].includes(state.profile.role));const superAdmin=()=>Boolean(state?.profile&&state.profile.role==='admin');const canEditTrip=t=>Boolean(t&&(admin()||(String(t.creatorId||'').trim()&&String(t.creatorId)===String(state?.profile?.id))));const todayKst=()=>state?.todayKst||new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());const isPastTrip=t=>Boolean(t?.date&&String(t.endDate||t.date)<todayKst());const visibleTrips=()=>Array.isArray(state?.trips)?state.trips.filter(t=>t.status!=='deleted'&&!isPastTrip(t)):[];const tripDateRange=t=>t.endDate&&t.endDate!==t.date?fullDate(t.date)+' ~ '+fullDate(t.endDate):fullDate(t.date);const tripDateDisplay=t=>t.endDate&&t.endDate!==t.date?'<div class="trip-date-line">'+esc(fullDate(t.date))+'</div><div class="trip-date-separator">↓</div><div class="trip-date-line">'+esc(fullDate(t.endDate))+'</div>':'<div class="trip-date-line">'+esc(fullDate(t.date))+'</div>'; const pastTrips=()=>Array.isArray(state?.trips)?state.trips.filter(t=>t.status!=='deleted'&&isPastTrip(t)):[];function msg(s){const el=$('toast');el.textContent=s;el.style.display='block';setTimeout(()=>el.style.display='none',4000)}
 let clubClient;
-async function call(fn,unusedToken,...args){
+// 같은 회원이 동시에 보낸 동일한 조회만 합칩니다. 완료된 응답은 보관하지 않습니다.
+const clubReadActions=new Set([
+ 'data','babaQuickStart','getBabaRankingByYear','searchBabaRanking','searchDeparturePorts',
+ 'searchTransferMembers','searchManagedMembers','cancellationRequests','transferRequests',
+ 'pendingKakaoMembers','listDeletedMembers','listManagedMembers','listBabaMemberRoster'
+]);
+const clubReads=new Map();
+let clubDataVersion=0;
+const outdatedData=new Error('더 최근의 조회가 진행 중입니다.');
+function clubRequestId(){
+ if(crypto.randomUUID)return crypto.randomUUID();
+ const bytes=crypto.getRandomValues(new Uint8Array(16));
+ bytes[6]=(bytes[6]&15)|64;
+ bytes[8]=(bytes[8]&63)|128;
+ return Array.from(bytes,(v,i)=>([4,6,8,10].includes(i)?'-':'')+v.toString(16).padStart(2,'0')).join('');
+}
+async function sendClubRequest(owner,payload,signal){
  const {data,error}=await clubClient.auth.getSession();
- if(error||!data.session)throw Error('로그인이 필요합니다.');
+ if(error||owner!==token||data.session?.user.id!==owner)throw Error('로그인이 필요합니다.');
  const res=await fetch(BABA.url+'/functions/v1/baba-club',{
    method:'POST',headers:{'Content-Type':'application/json',apikey:BABA.key,Authorization:'Bearer '+data.session.access_token},
-   body:JSON.stringify({action:fn,args})
+   body:JSON.stringify(payload),signal
  });
  const body=await res.json();
+ if(owner!==token)throw Error('로그인이 필요합니다.');
  if(!res.ok)throw Error(body.error||body.message||'서버 연결에 실패했습니다.');
  return body.result;
+}
+async function call(action,owner,...args){
+ if(!owner||owner!==token)throw Error('로그인이 필요합니다.');
+ if(!clubReadActions.has(action)){
+   // 변경 전후에는 이전 조회에 합류하지 않고, 변경 요청은 한 번만 보냅니다.
+   clubReads.clear();
+   try{return await sendClubRequest(owner,{action,args,requestId:clubRequestId()});}
+   finally{clubReads.clear();}
+ }
+ const key=JSON.stringify([owner,action,args]);
+ if(clubReads.has(key))return clubReads.get(key);
+ const version=action==='data'?++clubDataVersion:0;
+ const controller=new AbortController();
+ const checkVersion=()=>{if(owner===token&&version&&version!==clubDataVersion)throw outdatedData;};
+ const request=startupStep(action==='data'?'출조 일정 조회':'정보 조회',
+   ()=>sendClubRequest(owner,{action,args},controller.signal),20000).then(
+     result=>{checkVersion();return result;},
+     error=>{controller.abort();checkVersion();throw error;}
+   );
+ clubReads.set(key,request);
+ try{return await request;}
+ finally{
+   if(clubReads.get(key)===request)clubReads.delete(key);
+ }
 }
 async function signOut(){
  await clearTripPush().catch(()=>{});
@@ -119,8 +162,23 @@ async function startClub(){
  const {data,error}=await startupStep('저장된 로그인 정보를 확인하고 있어.',()=>clubClient.auth.getSession(),16000);
  if(error)throw error;
  token=data.session?.user.id||'';
- clubClient.auth.onAuthStateChange((event,s)=>{if((s?.user.id||'')!==token)location.reload()});
+ clubClient.auth.onAuthStateChange((event,s)=>{
+   if((s?.user.id||'')!==token){
+     token='';state=null;rankingYearCache={};clubReads.clear();
+     $('appPanel').classList.add('hidden');
+     location.reload();
+   }
+ });
  await refresh();
+}
+
+function setClubState(result){
+    state=result;rankingYearCache={};rankingPreviewRequest++;clubReads.clear();
+    if(!admin()&&['admin','past'].includes(active))active='trips';
+    $('hello').textContent=state.profile.nickname+' 님';
+    $('role').textContent=pendingMember()?'가입 승인 대기':superAdmin()?'최고관리자':admin()?'운영진 계정':'일반 회원';
+    ['create','mine'].forEach(n=>$('tab-'+n).style.display=pendingMember()?'none':'');$('tab-admin').style.display=admin()?'':'none';
+    $('tab-roster').style.display='';
 }
 
 // 다른 회원이 변경한 출조 일정·신청·승인 상태를 서버에서 다시 조회합니다.
@@ -134,7 +192,7 @@ async function reloadBabaData(){
     // 현재 선택한 월별 필터와 메뉴는 유지합니다.
     const result=await call('data',token);
     if(!result||!result.profile||!Array.isArray(result.trips)||!Array.isArray(result.regs))throw new Error('최신 데이터를 불러오지 못했습니다.');
-    state=result;rankingYearCache={};rankingPreviewRequest++;
+    setClubState(result);
     // 상세 화면을 보고 있던 경우 해당 출조 상세를 다시 표시합니다.
     if(babaScreen?.kind==='detail'&&babaScreen.id){
       const trip=state.trips.find(t=>String(t.id)===String(babaScreen.id));
@@ -142,26 +200,24 @@ async function reloadBabaData(){
       else {active='trips';render();}
     }else render();
     msg('최신 출조 일정과 신청 현황을 불러왔습니다.');
-  }catch(e){msg('새로고침 실패: '+(e?.message||e));}
+  }catch(e){if(e!==outdatedData)msg('새로고침 실패: '+(e?.message||e));}
   finally{babaReloading=false;if(button){button.disabled=false;button.textContent='↻ 데이터 새로고침';}}
 }
 async function refresh(){
   const requestedToken=token;
   try{
     if(!requestedToken){$('loginPanel').classList.remove('hidden');$('appPanel').classList.add('hidden');return;}
-    const result=await startupStep('출조 일정 조회',()=>call('data',requestedToken,true),20000);
-    if(token!==requestedToken)return;
+    // 일정과 올해 순위를 한 번에 가져옵니다. 다른 연도만 별도로 조회합니다.
+    const result=await call('data',requestedToken);
+    if(token!==requestedToken||(state&&result===state))return;
     if(!result||!result.profile||!result.profile.id||!Array.isArray(result.trips)||!Array.isArray(result.regs)){
       throw new Error('서버에서 회원 정보를 정상적으로 받지 못했습니다. Code.gs 배포 버전과 데이터베이스를 확인해 주세요.');
     }
-    state=result;rankingYearCache={};rankingPreviewRequest++;
+    setClubState(result);
     document.querySelectorAll('.tabs button').forEach(b=>b.disabled=false);
     updateBabaBack();
     $('loginPanel').classList.add('hidden');$('appPanel').classList.remove('hidden');
-    $('hello').textContent=state.profile.nickname+' 님';
-    $('role').textContent=pendingMember()?'가입 승인 대기':superAdmin()?'최고관리자':admin()?'운영진 계정':'일반 회원';
-    ['create','mine'].forEach(n=>$('tab-'+n).style.display=pendingMember()?'none':'');$('tab-admin').style.display=admin()?'':'none';
-    $('tab-roster').style.display='';
+    $('reloadDataButton').onclick=reloadBabaData;
     render();
     if(sessionStorage.getItem('baba-open-membership')){
       sessionStorage.removeItem('baba-open-membership');
@@ -183,7 +239,7 @@ async function refresh(){
       else msg('공유된 일정을 현재 볼 수 없습니다.');
     }
   }catch(e){
-    if(token!==requestedToken)return;
+    if(token!==requestedToken||e===outdatedData)return;
     const message=String(e?.message||e||'알 수 없는 오류');
     if(/로그인이 만료|로그인이 필요|비활성화/.test(message)){
       token='';state=null;localStorage.removeItem('baba_token');
@@ -232,7 +288,10 @@ function goBabaBack(){
 function tab(name){if(name==='apply')name='trips';if(pendingMember()&&!['trips','ranking','rules','account','roster'].includes(name))return msg('운영진 승인 후 이용할 수 있습니다.');babaPush({kind:'tab',name});active=name;render()}
 function kpiGo(where){if(pendingMember()&&where!=='trips')return msg('운영진 승인 후 이용할 수 있습니다.');if(where==='waitlist'){mineStatusFilter='waitlist';tab('mine')}else if(where==='mine'){mineStatusFilter='active';tab('mine')}else tab('trips')}
 
-function render(){if(pendingMember()&&!['trips','ranking','rules','account','roster'].includes(active))active='trips';if(!state?.profile||!Array.isArray(state.regs)||!Array.isArray(state.trips))return;['trips','create','mine','ranking','rules','admin','roster','account'].forEach(n=>$('tab-'+n).classList.toggle('active',active===n));const trips=visibleTrips(), mine=state.regs.filter(r=>r.memberId===state.profile.id&&validMyTrips().some(t=>String(t.id)===String(r.tripId)));$('stats').innerHTML=`<div class="card kpi kpi-link" role="button" tabindex="0" data-kpi="trips"><b>${trips.length}</b><span class="muted">전체 일정 보기 ›</span></div><div class="card kpi kpi-link" role="button" tabindex="0" data-kpi="mine"><b>${mine.filter(r=>['confirmed','pending','cancel_requested'].includes(r.status)).length}</b><span class="muted">내 신청 보기 ›</span></div><div class="card kpi kpi-link" role="button" tabindex="0" data-kpi="waitlist"><b>${mine.filter(r=>r.status==='waitlist').length}</b><span class="muted">내 대기 보기 ›</span></div>`;$('stats').querySelectorAll('[data-kpi]').forEach(el=>{el.onclick=()=>kpiGo(el.dataset.kpi);el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();kpiGo(el.dataset.kpi)}}});renderRankingPreview();if(active==='trips')showTrips();if(active==='create')showCreateTrip();if(active==='mine')showMine();if(active==='ranking')showRanking();if(active==='rules')showBabaRules();if(active==='admin'){showAdmin();loadPendingKakaoUI();}if(active==='past')showPastTrips();if(active==='roster')showRoster();if(active==='account')showAccount();updateBabaBack()}
+function render(){if(active==='admin'&&!admin())active='trips';if(pendingMember()&&!['trips','ranking','rules','account','roster'].includes(active))active='trips';if(!state?.profile||!Array.isArray(state.regs)||!Array.isArray(state.trips))return;['trips','create','mine','ranking','rules','admin','roster','account'].forEach(n=>$('tab-'+n).classList.toggle('active',active===n));
+ const trips=visibleTrips(),visibleIds=new Set(trips.map(t=>String(t.id)));
+ const mine=state.regs.filter(r=>r.memberId===state.profile.id&&visibleIds.has(String(r.tripId)));
+ $('stats').innerHTML=`<div class="card kpi kpi-link" role="button" tabindex="0" data-kpi="trips"><b>${trips.length}</b><span class="muted">전체 일정 보기 ›</span></div><div class="card kpi kpi-link" role="button" tabindex="0" data-kpi="mine"><b>${mine.filter(r=>['confirmed','pending','cancel_requested'].includes(r.status)).length}</b><span class="muted">내 신청 보기 ›</span></div><div class="card kpi kpi-link" role="button" tabindex="0" data-kpi="waitlist"><b>${mine.filter(r=>r.status==='waitlist').length}</b><span class="muted">내 대기 보기 ›</span></div>`;$('stats').querySelectorAll('[data-kpi]').forEach(el=>{el.onclick=()=>kpiGo(el.dataset.kpi);el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();kpiGo(el.dataset.kpi)}}});renderRankingPreview();if(active==='trips')showTrips(trips);if(active==='create')showCreateTrip();if(active==='mine')showMine(trips);if(active==='ranking')showRanking();if(active==='rules')showBabaRules();if(active==='admin'){showAdmin();loadPendingKakaoUI();}if(active==='past')showPastTrips();if(active==='roster')showRoster();if(active==='account')showAccount();updateBabaBack()}
 let tripMonthFilter='';
 let tripRecruitFilter='all';
 function tripRecruitChange(value){tripRecruitFilter=value;showTrips()}
@@ -253,9 +312,10 @@ function renderRankingPreview(){
  $('rankingMore').onclick=()=>{rankingSelectedYear=rankingPreviewYear;tab('ranking')};
  $('rankingPreviewYear').onchange=e=>{rankingPreviewYear=Number(e.target.value);renderRankingPreview()};
  if(!result){
-  const request=++rankingPreviewRequest;
+  const request=++rankingPreviewRequest,cache=rankingYearCache;
   call('getBabaRankingByYear',token,year).then(data=>{
-   rankingYearCache[year]=data;
+   if(cache!==rankingYearCache)return;
+   cache[year]=data;
    if(request===rankingPreviewRequest&&rankingPreviewYear===year&&$('rankingPreviewYear'))renderRankingPreview();
   }).catch(e=>{
    if(request===rankingPreviewRequest&&rankingPreviewYear===year&&$('rankingPreviewResults'))$('rankingPreviewResults').textContent='조회 실패: '+e.message;
@@ -279,11 +339,14 @@ function showRanking(){
  if(!result)loadRankingYear(year);
 }
 async function loadRankingYear(year){
- try{const result=await call('getBabaRankingByYear',token,year);rankingYearCache[year]=result;
+ const cache=rankingYearCache;
+ try{const result=await call('getBabaRankingByYear',token,year);
+ if(cache!==rankingYearCache)return;
+ cache[year]=result;
  if(active==='ranking'&&rankingSelectedYear===year&&$('rankingYearResults')){
  $('rankingYearResults').innerHTML=rankingRowsHtml(result.top||[]);
  $('rankingMyRank').textContent=result.myRanking?`내 순위: ${Number(result.myRanking.rank)}위 (${Number(result.myRanking.count)}회)`:'집계 대상 신청 없음';
- }}catch(e){if(active==='ranking'&&rankingSelectedYear===year&&$('rankingYearResults'))$('rankingYearResults').textContent='조회 실패: '+e.message}
+ }}catch(e){if(cache===rankingYearCache&&active==='ranking'&&rankingSelectedYear===year&&$('rankingYearResults'))$('rankingYearResults').textContent='조회 실패: '+e.message}
 }
 async function searchRankingUI(){
  const q=$('rankingQuery')?.value.trim();if(!q)return msg('검색할 닉네임을 입력해 주세요.');
@@ -309,7 +372,12 @@ function tripMapLink(t){
   }
   return '<a class="trip-map-link" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">카카오맵 보기</a>';
 }
-function showTrips(){const all=visibleTrips().slice().sort((a,b)=>a.date.localeCompare(b.date));const items=all.filter(t=>(!tripMonthFilter||(String(t.date).slice(0,7)<=tripMonthFilter&&String(t.endDate||t.date).slice(0,7)>=tripMonthFilter))&&(tripRecruitFilter==='all'||(tripRecruitFilter==='closed'?t.status!=='open'&&t.status!=='draft':t.status===tripRecruitFilter)));$('view').innerHTML=`<h2>출조 일정</h2><div class="card"><label for="tripMonth">월별 일정 검색</label><div class="row"><input id="tripMonth" type="month" value="${esc(tripMonthFilter)}" style="margin-bottom:0"><button type="button" class="secondary" id="resetTripMonth">전체 월</button></div><label for="tripRecruitStatus">모집 상태별 검색</label><select id="tripRecruitStatus"><option value="all" ${tripRecruitFilter==='all'?'selected':''}>전체 모집 상태</option><option value="open" ${tripRecruitFilter==='open'?'selected':''}>모집중</option><option value="draft" ${tripRecruitFilter==='draft'?'selected':''}>모집전</option><option value="closed" ${tripRecruitFilter==='closed'?'selected':''}>마감</option></select><p class="muted">검색 결과 ${items.length}건</p></div>`+(items.length?'':'<div class="card muted">선택한 조건에 맞는 출조 일정이 없습니다.</div>')+items.map(t=>{const mine=state.regs.find(r=>r.tripId===t.id&&r.memberId===state.profile.id&&['confirmed','pending','waitlist','cancel_requested'].includes(r.status));return `<div class="card trip"><div class="date">${tripDateDisplay(t)}<div style="font-size:12px;margin-top:5px">${tideText(t)}</div></div><div class="detail"><div class="row"><h3>${esc(t.title)}</h3><span class="pill">${t.status==='open'?'모집중':t.status==='draft'?'모집전':'마감'}</span></div><div class="muted">등록자: ${esc(t.creatorNickname||'기존 일정 · 미확인')}</div><div class="muted">출항지: ${esc(t.departurePort||'미등록')}</div><div class="muted">${esc(t.boat)} · ${money(t.fee)} · ${t.filled}/${t.capacity}명 · 대기 ${t.waiting}건</div><small>${esc(t.notes)}</small><div class="actions">${tripMapLink(t)}<button class="secondary" data-trip-detail="${esc(t.id)}">상세 보기 · 신청자 명단</button>${mine?`<span class="pill">내 신청: ${status(mine.status)}</span>`:''}${!pendingMember()&&t.status==='open'&&String(t.date)>=todayKst()&&(!mine||mine.status==='confirmed')?`<button onclick="apply('${t.id}')">${mine?'추가 신청':t.filled>=t.capacity?'대기 신청':'신청하기'}</button>`:''}</div></div></div>`}).join('');document.querySelectorAll('[data-trip-detail]').forEach(b=>b.addEventListener('click',()=>showTripDetail(b.dataset.tripDetail)));$('tripMonth').onchange=e=>tripMonthChange(e.target.value);$('resetTripMonth').onclick=()=>tripMonthChange('');$('tripRecruitStatus').onchange=e=>tripRecruitChange(e.target.value)}
+function showTrips(trips=visibleTrips()){
+ const mineByTrip=new Map();
+ for(const r of state.regs){
+   if(r.memberId===state.profile.id&&!mineByTrip.has(r.tripId)&&['confirmed','pending','waitlist','cancel_requested'].includes(r.status))mineByTrip.set(r.tripId,r);
+ }
+ const all=trips.slice().sort((a,b)=>a.date.localeCompare(b.date));const items=all.filter(t=>(!tripMonthFilter||(String(t.date).slice(0,7)<=tripMonthFilter&&String(t.endDate||t.date).slice(0,7)>=tripMonthFilter))&&(tripRecruitFilter==='all'||(tripRecruitFilter==='closed'?t.status!=='open'&&t.status!=='draft':t.status===tripRecruitFilter)));$('view').innerHTML=`<h2>출조 일정</h2><div class="card"><label for="tripMonth">월별 일정 검색</label><div class="row"><input id="tripMonth" type="month" value="${esc(tripMonthFilter)}" style="margin-bottom:0"><button type="button" class="secondary" id="resetTripMonth">전체 월</button></div><label for="tripRecruitStatus">모집 상태별 검색</label><select id="tripRecruitStatus"><option value="all" ${tripRecruitFilter==='all'?'selected':''}>전체 모집 상태</option><option value="open" ${tripRecruitFilter==='open'?'selected':''}>모집중</option><option value="draft" ${tripRecruitFilter==='draft'?'selected':''}>모집전</option><option value="closed" ${tripRecruitFilter==='closed'?'selected':''}>마감</option></select><p class="muted">검색 결과 ${items.length}건</p></div>`+(items.length?'':'<div class="card muted">선택한 조건에 맞는 출조 일정이 없습니다.</div>')+items.map(t=>{const mine=mineByTrip.get(t.id);return `<div class="card trip"><div class="date">${tripDateDisplay(t)}<div style="font-size:12px;margin-top:5px">${tideText(t)}</div></div><div class="detail"><div class="row"><h3>${esc(t.title)}</h3><span class="pill">${t.status==='open'?'모집중':t.status==='draft'?'모집전':'마감'}</span></div><div class="muted">등록자: ${esc(t.creatorNickname||'기존 일정 · 미확인')}</div><div class="muted">출항지: ${esc(t.departurePort||'미등록')}</div><div class="muted">${esc(t.boat)} · ${money(t.fee)} · ${t.filled}/${t.capacity}명 · 대기 ${t.waiting}건</div><small>${esc(t.notes)}</small><div class="actions">${tripMapLink(t)}<button class="secondary" data-trip-detail="${esc(t.id)}">상세 보기 · 신청자 명단</button>${mine?`<span class="pill">내 신청: ${status(mine.status)}</span>`:''}${!pendingMember()&&t.status==='open'&&String(t.date)>=todayKst()&&(!mine||mine.status==='confirmed')?`<button onclick="apply('${t.id}')">${mine?'추가 신청':t.filled>=t.capacity?'대기 신청':'신청하기'}</button>`:''}</div></div></div>`}).join('');document.querySelectorAll('[data-trip-detail]').forEach(b=>b.addEventListener('click',()=>showTripDetail(b.dataset.tripDetail)));$('tripMonth').onchange=e=>tripMonthChange(e.target.value);$('resetTripMonth').onclick=()=>tripMonthChange('');$('tripRecruitStatus').onchange=e=>tripRecruitChange(e.target.value)}
 
 
 async function searchPorts(mode){
@@ -429,6 +497,12 @@ function showTripDetail(id) {
   const cancelled = applicants.filter(r => r.status === 'cancelled');
   const waiting = regs.filter(r => r.status === 'waitlist').sort((a,b) => Number(a.queueOrder) - Number(b.queueOrder));
   const available = Math.max(0, Number(t.capacity) - Number(t.filled));
+  const transfersByRegistration=new Map();
+  for(const entry of state.transferHistory||[]){
+    const key=String(entry.registrationId);
+    if(!transfersByRegistration.has(key))transfersByRegistration.set(key,[]);
+    transfersByRegistration.get(key).push(entry);
+  }
   const row = r => `
     <div style="padding:10px 0;border-bottom:1px solid #eee">
       <div class="row">
@@ -437,7 +511,7 @@ function showTripDetail(id) {
           · ${Number(r.seats) || 1}명
           · <span style="${r.status==='cancelled'?(String(r.legacyNote||'').includes('양도 전체 취소 →')?'color:#1769c2;font-weight:700':'color:#c62828;font-weight:700'):''}">${r.status==='cancelled'&&String(r.legacyNote||'').includes('양도 전체 취소 →')?'양도 취소':esc(status(r.status))}</span>
           ${r.status==='cancelled'&&String(r.legacyNote||'').includes('양도 전체 취소 →')?`<div style="color:#1769c2;font-size:13px">양수자: ${esc((String(r.legacyNote).split('양도 전체 취소 →').pop()||'').split(' / ')[0])}</div>`:''}
-          ${(state.transferHistory||[]).filter(x=>String(x.registrationId)===String(r.id)).map(x=>`<div style="color:#1769c2;font-size:13px">양도 승인: ${esc(x.toNickname)} · ${Number(x.seats)||1}명${x.decidedAt?' · '+esc(x.decidedAt):''}</div>`).join('')}
+          ${(transfersByRegistration.get(String(r.id))||[]).map(x=>`<div style="color:#1769c2;font-size:13px">양도 승인: ${esc(x.toNickname)} · ${Number(x.seats)||1}명${x.decidedAt?' · '+esc(x.decidedAt):''}</div>`).join('')}
           ${admin() ? `<div class="muted">신청번호: ${esc(r.id)}</div>` : ''}
         </div>
         ${canManage && r.status === 'waitlist' ? `<div class="muted">대기 ${waiting.findIndex(x => x.id === r.id) + 1}순위 · ${Number(r.seats)||1}명 ${available>0 ? '· 확정 가능 '+Math.min(available,Number(r.seats)||1)+'명' : '· 빈자리 없음'}</div>` : ''}
@@ -503,14 +577,14 @@ function showTripDetail(id) {
   document.querySelectorAll('[data-creator-approve]').forEach(button=>button.addEventListener('click',async()=>{
     if(!confirm('이 신청을 승인하시겠습니까?'))return;
     button.disabled=true;
-    try{await call('approve',token,button.dataset.creatorApprove);state=await call('data',token);showTripDetail(id);msg('신청을 승인했습니다.')}
+    try{await call('approve',token,button.dataset.creatorApprove);setClubState(await call('data',token));showTripDetail(id);msg('신청을 승인했습니다.')}
     catch(e){button.disabled=false;msg(e.message)}
   }));
   document.querySelectorAll('[data-creator-cancel-decision]').forEach(button=>button.addEventListener('click',async()=>{
     const accept=button.dataset.accept==='true';
     if(!confirm('취소 요청을 '+(accept?'승인':'반려')+'하시겠습니까?'))return;
     button.disabled=true;
-    try{await call('decideCancellation',token,button.dataset.creatorCancelDecision,accept);state=await call('data',token);showTripDetail(id);msg('취소 요청을 처리했습니다.')}
+    try{await call('decideCancellation',token,button.dataset.creatorCancelDecision,accept);setClubState(await call('data',token));showTripDetail(id);msg('취소 요청을 처리했습니다.')}
     catch(e){button.disabled=false;msg(e.message)}
   }));
 
@@ -522,7 +596,7 @@ function showTripDetail(id) {
       button.disabled = true;
       try {
         await call('promoteWaitlist', token, registrationId);
-        state = await call('data', token);
+        setClubState(await call('data', token));
         showTripDetail(id);
         msg('대기자가 확정되었습니다.');
       } catch (e) {
@@ -540,7 +614,7 @@ function showTripDetail(id) {
       button.disabled = true;
       try {
         await call('creatorCancelRegistration', token, registrationId);
-        state = await call('data', token);
+        setClubState(await call('data', token));
         showTripDetail(id);
         msg('신청이 취소되었습니다.');
       } catch (e) {
@@ -566,7 +640,7 @@ async function deleteTrip(id) {
   if (button) button.disabled = true;
   try {
     await call('deleteTripSafely', token, id);
-    state = await call('data', token);
+    setClubState(await call('data', token));
     showTrips();
     msg('출조가 안전 삭제 처리되었습니다.');
   } catch (e) {
@@ -578,9 +652,7 @@ async function deleteTrip(id) {
 function status(s){return ({pending:'승인 대기',confirmed:'확정',cancel_requested:'취소 승인 대기',waitlist:'대기',cancelled:'취소',paid:'입금 완료',partial:'부분 입금',unconfirmed:'입금 미확인'})[s]||s}
 async function apply(id){if(pendingMember())return msg('가입 승인 후 신청할 수 있습니다.');const trip=state.trips.find(t=>t.id===id);if(!trip)return msg('출조 일정을 찾을 수 없습니다.');const raw=prompt('신청 인원 (1~'+trip.capacity+'명). 기존 확정 인원이 있으면 추가 신청으로 접수됩니다.','1');if(raw===null)return;const seats=Number(raw);if(!Number.isInteger(seats)||seats<1||seats>Number(trip.capacity))return msg('신청 인원은 1~'+trip.capacity+'명으로 입력하세요.');try{const r=await call('register',token,id,seats);msg(r.pendingSeats && r.waitlistSeats ? `신청 ${r.pendingSeats}명(승인 대기), 대기 ${r.waitlistSeats}명 접수` : r.status==='waitlist'?'대기 신청 완료':'신청 접수! 운영진 승인 대기');await refresh()}catch(e){msg(e.message)}}
 let mineHistoryOpen=false;
-function mineRegistrationCard(r,history=false){
-  const t=state.trips.find(x=>String(x.id)===String(r.tripId));
-
+function mineRegistrationCard(r,t,history=false){
   const actions=history?'':`<div class="actions">${t?tripMapLink(t):''}<button type="button" class="secondary" data-mine-detail="${esc(r.tripId)}">상세 보기 · 신청자 명단</button>${['pending','waitlist'].includes(r.status)?`<button class="secondary" data-mine-change="${esc(r.id)}">인원 변경</button><button class="danger" data-mine-cancel="${esc(r.id)}">신청 취소</button>`:''}${r.status==='confirmed'?`<button class="danger" data-mine-cancel="${esc(r.id)}">취소 승인 요청</button><button class="secondary" data-mine-transfer="${esc(r.id)}">양도 요청</button>`:''}${r.status==='cancel_requested'?'<span class="pill">취소 승인 대기 (운영진 또는 출조 등록자) · 자리 유지</span>':''}</div>`;
   return `<div class="card"><h3>${esc(t?.title||'기존 일정')}</h3><div class="muted">${esc(fullDate(t?.date))} · ${tideText(t)} · ${esc(t?.boat||'')} · ${Number(r.seats)||1}명 · ${esc(status(r.status))}</div><p>선비: ${money(Number(t?.fee||0)*(Number(r.seats)||1))}</p>${history?'<span class="pill">지난 출조 · 기록 보관</span>':actions}</div>`;
 }
@@ -595,27 +667,28 @@ function renderMineHistory(){
   const query=($('mineHistoryQuery')?.value||'').trim().toLocaleLowerCase('ko-KR');
   const from=$('mineHistoryFrom')?.value||'',to=$('mineHistoryTo')?.value||'';
   if(from&&to&&from>to){out.innerHTML='<p class="muted">시작일이 종료일보다 늦습니다.</p>';return;}
-  const items=state.regs.filter(r=>String(r.memberId)===String(state.profile.id)).map(r=>({r,t:state.trips.find(t=>String(t.id)===String(r.tripId))})).filter(({t})=>t&&isPastTrip(t)&&(!from||t.date>=from)&&(!to||t.date<=to)&&(!query||[t.title,t.boat,t.departurePort,t.creatorNickname,t.date].some(v=>String(v||'').toLocaleLowerCase('ko-KR').includes(query)))).sort((a,b)=>String(b.t.date).localeCompare(String(a.t.date)));
-  out.innerHTML=`<p class="muted">검색 결과 ${items.length}건</p>`+(items.length?items.map(({r})=>mineRegistrationCard(r,true)).join(''):'<div class="card muted">조건에 맞는 지난 출조 신청 기록이 없습니다.</div>');
+  const byId=new Map(state.trips.map(t=>[String(t.id),t]));
+  const items=state.regs.filter(r=>String(r.memberId)===String(state.profile.id)).map(r=>({r,t:byId.get(String(r.tripId))})).filter(({t})=>t&&isPastTrip(t)&&(!from||t.date>=from)&&(!to||t.date<=to)&&(!query||[t.title,t.boat,t.departurePort,t.creatorNickname,t.date].some(v=>String(v||'').toLocaleLowerCase('ko-KR').includes(query)))).sort((a,b)=>String(b.t.date).localeCompare(String(a.t.date)));
+  out.innerHTML=`<p class="muted">검색 결과 ${items.length}건</p>`+(items.length?items.map(({r,t})=>mineRegistrationCard(r,t,true)).join(''):'<div class="card muted">조건에 맞는 지난 출조 신청 기록이 없습니다.</div>');
 }
 let mineStatusFilter='active',mineSortOrder='asc';
 function mineGroup(r){return r.status==='confirmed'?'confirmed':r.status==='pending'?'pending':r.status==='waitlist'?'waitlist':r.status==='cancel_requested'?'cancel_requested':'closed'}
-function showMine(){
-  const items=state.regs.filter(r=>String(r.memberId)===String(state.profile.id)&&validMyTrips().some(t=>String(t.id)===String(r.tripId)));
-  const order={confirmed:0,pending:1,waitlist:2,cancel_requested:3,closed:4};
+function showMine(trips=visibleTrips()){
+  const byId=new Map(trips.map(t=>[String(t.id),t]));
+  const items=state.regs.filter(r=>String(r.memberId)===String(state.profile.id)&&byId.has(String(r.tripId)));
   const filtered=items.filter(r=>mineStatusFilter==='all'||(mineStatusFilter==='active'&&mineGroup(r)!=='closed')||mineGroup(r)===mineStatusFilter).sort((a,b)=>{
-    const ad=String(state.trips.find(t=>String(t.id)===String(a.tripId))?.date||'');
-    const bd=String(state.trips.find(t=>String(t.id)===String(b.tripId))?.date||'');
+    const ad=String(byId.get(String(a.tripId))?.date||'');
+    const bd=String(byId.get(String(b.tripId))?.date||'');
     return (mineSortOrder==='asc'?ad.localeCompare(bd):bd.localeCompare(ad))||Number(a.queueOrder||0)-Number(b.queueOrder||0);
   });
   const groups=[['confirmed','확정'],['pending','승인 대기'],['waitlist','대기'],['cancel_requested','취소 승인 대기'],['closed','취소 완료']];
-  const grouped=groups.map(([key,label])=>{const rs=filtered.filter(r=>mineGroup(r)===key);return rs.length?`<h3 class="group-heading">${label} · ${rs.length}건</h3>${rs.map(r=>mineRegistrationCard(r)).join('')}`:''}).join('');
+  const grouped=groups.map(([key,label])=>{const rs=filtered.filter(r=>mineGroup(r)===key);return rs.length?`<h3 class="group-heading">${label} · ${rs.length}건</h3>${rs.map(r=>mineRegistrationCard(r,byId.get(String(r.tripId)))).join('')}`:''}).join('');
   $('view').innerHTML=`<h2>내 신청 내역</h2><p class="muted">진행 중인 출조의 신청만 표시합니다. 완료되거나 삭제된 일정은 자동으로 제외됩니다.</p><div class="card"><div class="grid" style="grid-template-columns:1fr 1fr"><div><label for="mineStatusFilter">진행 상황</label><select id="mineStatusFilter"><option value="active">진행 중 전체</option><option value="all">모든 상태</option><option value="confirmed">확정</option><option value="pending">승인 대기</option><option value="waitlist">대기</option><option value="cancel_requested">취소 승인 대기</option><option value="closed">취소 완료</option></select></div><div><label for="mineSortOrder">출조 날짜 순서</label><select id="mineSortOrder"><option value="asc">가까운 날짜부터</option><option value="desc">먼 날짜부터</option></select></div></div><p class="muted">검색 결과 ${filtered.length}건</p></div>`+(grouped||'<div class="card muted">해당 조건의 신청 내역이 없습니다.</div>');
   $('mineStatusFilter').value=mineStatusFilter;$('mineSortOrder').value=mineSortOrder;
   $('mineStatusFilter').onchange=e=>{mineStatusFilter=e.target.value;showMine()};
   $('mineSortOrder').onchange=e=>{mineSortOrder=e.target.value;showMine()};
   bindMineActions($('view'));
-  if(validMyTrips().some(t=>String(t.creatorId)===String(state.profile.id))){$('view').insertAdjacentHTML('beforeend','<div class="card"><h3>내가 등록한 출조 · 취소 승인 요청</h3><p class="muted">본인이 등록한 출조의 취소 요청만 승인·반려할 수 있습니다.</p><div id="creatorCancellations">불러오는 중...</div></div>');loadCreatorCancellations()}
+  if(trips.some(t=>String(t.creatorId)===String(state.profile.id))){$('view').insertAdjacentHTML('beforeend','<div class="card"><h3>내가 등록한 출조 · 취소 승인 요청</h3><p class="muted">본인이 등록한 출조의 취소 요청만 승인·반려할 수 있습니다.</p><div id="creatorCancellations">불러오는 중...</div></div>');loadCreatorCancellations()}
 }
 
 async function changeMineSeats(id){
@@ -688,15 +761,16 @@ async function submitTransferChoice(index){
     if(seats>Number(target.seats))return msg('이 대기자는 '+target.seats+'명을 신청했습니다. 양도 자리 수는 '+target.seats+'명 이하여야 합니다.');
   }
   if(!confirm(`${member.nickname} 회원에게 ${seats}명 자리를 양도 요청하시겠습니까?\n${seats<maxSeats?'승인 후 본인에게 '+(maxSeats-seats)+'명 자리가 남습니다.':'승인 후 본인 신청은 취소 이력으로 남습니다.'}`))return;
-  try{await call('requestTransfer',token,transferRegistrationId,member.id,'회원 닉네임 검색 요청',seats);transferRegistrationId=null;await refresh();showMine();msg('운영진에게 양도 승인 요청을 보냈습니다.')}catch(e){msg(e.message)}
+  try{await call('requestTransfer',token,transferRegistrationId,member.id,'회원 닉네임 검색 요청',seats);transferRegistrationId=null;await refresh();msg('운영진에게 양도 승인 요청을 보냈습니다.')}catch(e){msg(e.message)}
 }
 function approvalGroupsHtml(){
-  const regs=state.regs.filter(r=>r.status==='pending'&&state.trips.some(t=>String(t.id)===String(r.tripId)&&t.status!=='deleted'&&!isPastTrip(t)));
+  const byId=new Map(visibleTrips().map(t=>[String(t.id),t]));
+  const regs=state.regs.filter(r=>r.status==='pending'&&byId.has(String(r.tripId)));
   const grouped=new Map();
   regs.forEach(r=>{if(!grouped.has(r.tripId))grouped.set(r.tripId,[]);grouped.get(r.tripId).push(r)});
   if(!grouped.size)return '<p class="muted">처리할 신청 승인 대기가 없습니다.</p>';
   const groups=Array.from(grouped.entries()).map(([tripId,items])=>({
-    trip:state.trips.find(t=>t.id===tripId),items,tripId
+    trip:byId.get(String(tripId)),items,tripId
   })).sort((a,b)=>String(a.trip?.date||'9999').localeCompare(String(b.trip?.date||'9999')));
   return groups.map(({trip,items,tripId})=>{
     const pending=items.filter(r=>r.status==='pending').length;
@@ -1016,7 +1090,7 @@ async function saveTripEdit(id) {
 
   try {
     await call('changeTrip', token, id, fields);
-    state = await call('data', token);
+    setClubState(await call('data', token));
     render();
     showTripDetail(id);
     msg('출조 일정이 수정되었습니다.');
