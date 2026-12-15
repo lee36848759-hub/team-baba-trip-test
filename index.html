@@ -20,7 +20,7 @@ body.baba-back-visible .wrap{padding-bottom:120px}
 .baba-rules{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.85;font-size:14px;color:#243e4d}.baba-rules h2{margin-bottom:12px}</style></head><body><header><div style="max-width:850px;margin:auto"><strong>🎣 TEAM BABA</strong><small>Fishing Clubs · 출조 통합 관리</small></div></header><main class="wrap">
 <section id="clubStartup" class="card hidden" aria-live="polite"><h2>출조 프로그램 연결 지연</h2><p id="clubStartupStep"></p></section>
 <section id="loginPanel" class="card hidden"><h2>회원 로그인</h2><p id="loginNotice" role="status" hidden></p><button type="button" id="kakaoLoginButton" onclick="kakaoLogin()" style="background:#FEE500;color:#191919;width:100%;margin-bottom:12px">카카오로 로그인 / 회원가입</button></section>
-<section id="appPanel" class="hidden"><div class="card row"><div><b id="hello"></b><div class="muted" id="role"></div></div><div class="actions" style="margin-top:0"><button type="button" class="secondary" id="reloadDataButton" onclick="reloadBabaData()" title="다른 회원이 수정한 최신 출조 일정과 신청 현황을 불러옵니다">↻ 데이터 새로고침</button><button class="secondary" onclick="signOut()">로그아웃</button></div></div><div class="grid" id="stats"></div><div id="rankingPreview"></div><nav class="tabs"><button id="tab-trips" onclick="tab('trips')">출조 일정</button><button id="tab-create" onclick="tab('create')">출조 등록</button><button id="tab-mine" onclick="tab('mine')">내 신청</button><button id="tab-ranking" onclick="tab('ranking')">🏆 출조왕</button><button id="tab-rules" onclick="tab('rules')">📜 회칙</button><button type="button" id="babaGameEntry" onclick="launchBabaGameFromTrips()">🎣 바바 대물낚시</button><button id="tab-account" onclick="tab('account')">계정</button><button id="tab-admin" onclick="tab('admin')">운영진</button><button id="tab-roster" onclick="tab('roster')">전체 명부</button></nav><p class="muted" style="margin:-7px 0 12px;text-align:center">🎣 바바 대물낚시: 회원별 하루 20회 도전 가능</p><div id="view"></div></section>
+<section id="appPanel" class="hidden"><div class="card row"><div><b id="hello"></b><div class="muted" id="role"></div></div><div class="actions" style="margin-top:0"><button type="button" class="secondary" id="reloadDataButton" onclick="reloadBabaData()" title="다른 회원이 수정한 최신 출조 일정과 신청 현황을 불러옵니다">↻ 데이터 새로고침</button><button class="secondary" onclick="signOut()">로그아웃</button></div></div><div class="grid" id="stats"></div><nav class="tabs"><button id="tab-trips" onclick="tab('trips')">출조 일정</button><button id="tab-create" onclick="tab('create')">출조 등록</button><button id="tab-mine" onclick="tab('mine')">내 신청</button><button type="button" id="tab-ranking" onclick="openRanking()">🏆 출조왕 리스트</button><button id="tab-rules" onclick="tab('rules')">📜 회칙</button><button type="button" id="babaGameEntry" onclick="launchBabaGameFromTrips()">🎣 바바 대물낚시</button><button id="tab-account" onclick="tab('account')">계정</button><button id="tab-admin" onclick="tab('admin')">운영진</button><button id="tab-roster" onclick="tab('roster')">전체 명부</button></nav><p class="muted" style="margin:-7px 0 12px;text-align:center">🎣 바바 대물낚시: 회원별 하루 20회 도전 가능</p><div id="view"></div></section>
 </main><button type="button" id="floatingBack" class="secondary" onclick="goBabaBack()" aria-label="이전 화면으로 돌아가기">← 뒤로가기</button><div id="toast" role="status"></div><script src="./config.js"></script><script>
 let chosenPort=null,editChosenPort=null,portSearchResults=[];let token='',state=null,active='trips';const $=id=>document.getElementById(id);const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const fullDate=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s||''));if(!m)return String(s||'날짜 미확인');const d=new Date(Number(m[1]),Number(m[2])-1,Number(m[3]));if(d.getFullYear()!==Number(m[1])||d.getMonth()!==Number(m[2])-1||d.getDate()!==Number(m[3]))return String(s);return `${m[1]}년 ${Number(m[2])}월 ${Number(m[3])}일 (${['일','월','화','수','목','금','토'][d.getDay()]})`};// 7/8물때식: 음력 날짜 기반의 관용 물때명. 실제 조석 예보(API)와 별개입니다.
 let tideFormatter;
@@ -173,7 +173,7 @@ async function startClub(){
 }
 
 function setClubState(result){
-    state=result;rankingYearCache={};rankingPreviewRequest++;clubReads.clear();
+    state=result;rankingYearCache={};clubReads.clear();
     if(!admin()&&['admin','past'].includes(active))active='trips';
     $('hello').textContent=state.profile.nickname+' 님';
     $('role').textContent=pendingMember()?'가입 승인 대기':superAdmin()?'최고관리자':admin()?'운영진 계정':'일반 회원';
@@ -291,7 +291,7 @@ function kpiGo(where){if(pendingMember()&&where!=='trips')return msg('운영진 
 function render(){if(active==='admin'&&!admin())active='trips';if(pendingMember()&&!['trips','ranking','rules','account','roster'].includes(active))active='trips';if(!state?.profile||!Array.isArray(state.regs)||!Array.isArray(state.trips))return;['trips','create','mine','ranking','rules','admin','roster','account'].forEach(n=>$('tab-'+n).classList.toggle('active',active===n));
  const trips=visibleTrips(),visibleIds=new Set(trips.map(t=>String(t.id)));
  const mine=state.regs.filter(r=>r.memberId===state.profile.id&&visibleIds.has(String(r.tripId)));
- $('stats').innerHTML=`<div class="card kpi kpi-link" role="button" tabindex="0" data-kpi="trips"><b>${trips.length}</b><span class="muted">전체 일정 보기 ›</span></div><div class="card kpi kpi-link" role="button" tabindex="0" data-kpi="mine"><b>${mine.filter(r=>['confirmed','pending','cancel_requested'].includes(r.status)).length}</b><span class="muted">내 신청 보기 ›</span></div><div class="card kpi kpi-link" role="button" tabindex="0" data-kpi="waitlist"><b>${mine.filter(r=>r.status==='waitlist').length}</b><span class="muted">내 대기 보기 ›</span></div>`;$('stats').querySelectorAll('[data-kpi]').forEach(el=>{el.onclick=()=>kpiGo(el.dataset.kpi);el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();kpiGo(el.dataset.kpi)}}});renderRankingPreview();if(active==='trips')showTrips(trips);if(active==='create')showCreateTrip();if(active==='mine')showMine(trips);if(active==='ranking')showRanking();if(active==='rules')showBabaRules();if(active==='admin'){showAdmin();loadPendingKakaoUI();}if(active==='past')showPastTrips();if(active==='roster')showRoster();if(active==='account')showAccount();updateBabaBack()}
+ $('stats').innerHTML=`<div class="card kpi kpi-link" role="button" tabindex="0" data-kpi="trips"><b>${trips.length}</b><span class="muted">전체 일정 보기 ›</span></div><div class="card kpi kpi-link" role="button" tabindex="0" data-kpi="mine"><b>${mine.filter(r=>['confirmed','pending','cancel_requested'].includes(r.status)).length}</b><span class="muted">내 신청 보기 ›</span></div><div class="card kpi kpi-link" role="button" tabindex="0" data-kpi="waitlist"><b>${mine.filter(r=>r.status==='waitlist').length}</b><span class="muted">내 대기 보기 ›</span></div>`;$('stats').querySelectorAll('[data-kpi]').forEach(el=>{el.onclick=()=>kpiGo(el.dataset.kpi);el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();kpiGo(el.dataset.kpi)}}});if(active==='trips')showTrips(trips);if(active==='create')showCreateTrip();if(active==='mine')showMine(trips);if(active==='ranking')showRanking();if(active==='rules')showBabaRules();if(active==='admin'){showAdmin();loadPendingKakaoUI();}if(active==='past')showPastTrips();if(active==='roster')showRoster();if(active==='account')showAccount();updateBabaBack()}
 let tripMonthFilter='';
 let tripRecruitFilter='all';
 function tripRecruitChange(value){tripRecruitFilter=value;showTrips()}
@@ -301,28 +301,11 @@ let rankingSelectedYear=null;
 let rankingYearCache={};
 function currentRankingYear(){return Number(state?.rankingYear||String(state?.todayKst||new Date().toISOString()).slice(0,4))}
 function rankingRowsHtml(items){return items.length?items.map(x=>`<div class="approval-item row"><span><b>${Number(x.rank)}위</b> · ${esc(x.nickname)}</span><span class="pill">${Number(x.count)}회</span></div>`).join(''):'<p class="muted">해당 연도에 집계된 출조 신청이 없습니다.</p>'}
-let rankingPreviewYear=null;
-let rankingPreviewRequest=0;
-function renderRankingPreview(){
- const root=$('rankingPreview');if(!root||!state)return;
- if(!rankingPreviewYear)rankingPreviewYear=currentRankingYear();
- const year=rankingPreviewYear;
- const result=rankingYearCache[year]||(year===currentRankingYear()&&Array.isArray(state.rankingTop)?{top:state.rankingTop,myRanking:state.myRanking}:null);
- root.innerHTML=`<div class="card"><div class="row"><div><h3>🏆 TEAM BABA ${year}년 출조왕 TOP 10</h3><p class="muted">${year}년 1월 1일~12월 31일 출조 기준 · 출조 하루당 1회 집계 · 실제 참가 3명 이상만 인정</p></div><button type="button" class="secondary" id="rankingMore">전체 순위 보기</button></div><label for="rankingPreviewYear">조회 연도</label><select id="rankingPreviewYear">${rankingYearOptions(year)}</select><div id="rankingPreviewResults">${result?rankingRowsHtml((result.top||[]).slice(0,10)):'<p class="muted">순위를 불러오는 중...</p>'}</div><p class="muted" id="rankingPreviewMine">${result?(result.myRanking?'내 순위: '+Number(result.myRanking.rank)+'위 · '+Number(result.myRanking.count)+'회':'집계 대상 신청 없음'):''}</p></div>`;
- $('rankingMore').onclick=()=>{rankingSelectedYear=rankingPreviewYear;tab('ranking')};
- $('rankingPreviewYear').onchange=e=>{rankingPreviewYear=Number(e.target.value);renderRankingPreview()};
- if(!result){
-  const request=++rankingPreviewRequest,cache=rankingYearCache;
-  call('getBabaRankingByYear',token,year).then(data=>{
-   if(cache!==rankingYearCache)return;
-   cache[year]=data;
-   if(request===rankingPreviewRequest&&rankingPreviewYear===year&&$('rankingPreviewYear'))renderRankingPreview();
-  }).catch(e=>{
-   if(request===rankingPreviewRequest&&rankingPreviewYear===year&&$('rankingPreviewResults'))$('rankingPreviewResults').textContent='조회 실패: '+e.message;
-  });
- }
+function openRanking(){
+ tab('ranking');
+ $('rankingHeading')?.focus();
 }
-function rankingYearOptions(selectedYear=rankingSelectedYear){
+function rankingYearOptions(selectedYear){
  const current=currentRankingYear();const years=new Set([current]);
  (state?.trips||[]).forEach(t=>{const start=Number(String(t.date||'').slice(0,4)),end=Number(String(t.endDate||t.date||'').slice(0,4));if(start>=2000&&end<=2100&&end>=start){for(let y=start;y<=end;y++)years.add(y)}});
  if(selectedYear)years.add(selectedYear);
@@ -332,7 +315,7 @@ function showRanking(){
  if(!rankingSelectedYear)rankingSelectedYear=currentRankingYear();
  const year=rankingSelectedYear;const cached=rankingYearCache[year];const initial=year===currentRankingYear()&&Array.isArray(state.rankingTop)?{top:state.rankingTop,myRanking:state.myRanking}:null;
  const result=cached||initial;
- $('view').innerHTML=`<h2>🏆 출조왕 순위</h2><div class="card"><label for="rankingYear">조회 연도 (1월 1일~12월 31일)</label><select id="rankingYear">${rankingYearOptions()}</select><h3>${year}년 TOP 10</h3><div id="rankingYearResults">${result?rankingRowsHtml(result.top):'불러오는 중...'}</div><p class="muted" id="rankingMyRank">${result?(result.myRanking?`내 순위: ${Number(result.myRanking.rank)}위 (${Number(result.myRanking.count)}회)`:'집계 대상 신청 없음'):''}</p></div><div class="card"><h3>닉네임으로 순위 검색</h3><div class="row"><input id="rankingQuery" maxlength="30" placeholder="회원 닉네임" style="margin-bottom:0"><button type="button" id="rankingSearch">검색</button></div><div id="rankingResults" style="margin-top:12px"></div><p class="muted">선택한 연도의 출조 날짜를 기준으로 집계합니다. 실제 참가 좌석 3명 이상인 일정만 집계하며, 확정·취소 승인 대기 좌석만 실제 참가 인원에 포함합니다. 승인 대기·대기·취소·삭제 일정은 제외합니다. 장기 출조는 시작일과 종료일을 포함해 하루당 1회 집계합니다. 연도를 넘기면 각 연도에 해당하는 일수만 인정합니다.</p></div>`;
+ $('view').innerHTML=`<h2 id="rankingHeading" tabindex="-1">🏆 출조왕 순위</h2><div class="card"><label for="rankingYear">조회 연도 (1월 1일~12월 31일)</label><select id="rankingYear">${rankingYearOptions(year)}</select><h3>${year}년 TOP 10</h3><div id="rankingYearResults">${result?rankingRowsHtml(result.top):'불러오는 중...'}</div><p class="muted" id="rankingMyRank">${result?(result.myRanking?`내 순위: ${Number(result.myRanking.rank)}위 (${Number(result.myRanking.count)}회)`:'집계 대상 신청 없음'):''}</p></div><div class="card"><h3>닉네임으로 순위 검색</h3><div class="row"><input id="rankingQuery" maxlength="30" placeholder="회원 닉네임" style="margin-bottom:0"><button type="button" id="rankingSearch">검색</button></div><div id="rankingResults" style="margin-top:12px"></div><p class="muted">선택한 연도의 출조 날짜를 기준으로 집계합니다. 실제 참가 좌석 3명 이상인 일정만 집계하며, 확정·취소 승인 대기 좌석만 실제 참가 인원에 포함합니다. 승인 대기·대기·취소·삭제 일정은 제외합니다. 장기 출조는 시작일과 종료일을 포함해 하루당 1회 집계합니다. 연도를 넘기면 각 연도에 해당하는 일수만 인정합니다.</p></div>`;
  $('rankingYear').onchange=e=>{rankingSelectedYear=Number(e.target.value);showRanking()};
  $('rankingSearch').onclick=searchRankingUI;
  $('rankingQuery').onkeydown=e=>{if(e.key==='Enter')searchRankingUI()};
