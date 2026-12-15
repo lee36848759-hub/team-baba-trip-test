@@ -31,11 +31,14 @@ async function checkMember(authorization: string) {
   }
   return {status: 503};
 }
+const gameMaintenance = true;
+const gamePaused = () => reply({error:'바바 대물낚시 점검 중입니다. 점검이 끝나면 다시 접속해 주세요.'},503);
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response(null, {headers});
   if (req.method !== 'POST') return reply({},405);
   try {
     if (new URL(req.url).pathname.endsWith('/redeem-game-ticket')) {
+      if (gameMaintenance) return gamePaused();
       const {ticket} = await req.json().catch(()=>({}));
       if(typeof ticket!=='string'||!/^club1_[0-9a-f]{64}$/.test(ticket)) return reply({},401);
       // No replay after an ambiguous commit. Redemption is strictly single-use.
@@ -58,6 +61,7 @@ Deno.serve(async req => {
       return reply({error:'회원 확인 서버 연결이 지연되고 있어. 잠시 후 데이터 새로고침을 눌러 줘.'},503);
     }
     const {action,args,requestId}=await req.json();
+    if (gameMaintenance && action==='babaGameLaunch') return gamePaused();
     if(typeof action!=='string'||!Array.isArray(args)||args.length>8) return reply({},400);
     const [identity]=await retry(()=>sql`select provider_id from auth.identities
       where provider='kakao' and user_id=${member.id}::uuid`);

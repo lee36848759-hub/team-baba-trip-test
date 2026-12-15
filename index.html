@@ -33,7 +33,7 @@ body.baba-back-visible .wrap{padding-bottom:120px}
     <div id="rankingPreviewResults" aria-live="polite"></div><p id="rankingPreviewMine" class="muted"></p>
   </div>
 </section>
-<nav class="tabs"><button id="tab-trips" onclick="tab('trips')">출조 일정</button><button id="tab-create" onclick="tab('create')">출조 등록</button><button id="tab-mine" onclick="tab('mine')">내 신청</button><button type="button" id="tab-ranking" onclick="openRanking()">🏆 출조왕</button><button id="tab-rules" onclick="tab('rules')">📜 회칙</button><button type="button" id="babaGameEntry" onclick="launchBabaGameFromTrips()">🎣 바바 대물낚시</button><button id="tab-account" onclick="tab('account')">계정</button><button id="tab-admin" onclick="tab('admin')">운영진</button><button id="tab-roster" onclick="tab('roster')">전체 명부</button></nav><p class="muted" style="margin:-7px 0 12px;text-align:center">🎣 바바 대물낚시: 회원별 하루 20회 도전 가능</p><div id="view"></div></section>
+<nav class="tabs"><button id="tab-trips" onclick="tab('trips')">출조 일정</button><button id="tab-create" onclick="tab('create')">출조 등록</button><button id="tab-mine" onclick="tab('mine')">내 신청</button><button type="button" id="tab-ranking" onclick="openRanking()">🏆 출조왕</button><button id="tab-rules" onclick="tab('rules')">📜 회칙</button><button type="button" id="babaGameEntry" disabled onclick="launchBabaGameFromTrips()">🎣 바바 대물낚시 · 점검 중</button><button id="tab-account" onclick="tab('account')">계정</button><button id="tab-admin" onclick="tab('admin')">운영진</button><button id="tab-roster" onclick="tab('roster')">전체 명부</button></nav><p class="muted" style="margin:-7px 0 12px;text-align:center">🎣 바바 대물낚시: 회원별 하루 20회 도전 가능</p><div id="view"></div></section>
 </main><button type="button" id="floatingBack" class="secondary" onclick="goBabaBack()" aria-label="이전 화면으로 돌아가기">← 뒤로가기</button><div id="toast" role="status"></div><script src="./config.js"></script><script>
 let chosenPort=null,editChosenPort=null,portSearchResults=[];let token='',state=null,active='trips';const $=id=>document.getElementById(id);const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const fullDate=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s||''));if(!m)return String(s||'날짜 미확인');const d=new Date(Number(m[1]),Number(m[2])-1,Number(m[3]));if(d.getFullYear()!==Number(m[1])||d.getMonth()!==Number(m[2])-1||d.getDate()!==Number(m[3]))return String(s);return `${m[1]}년 ${Number(m[2])}월 ${Number(m[3])}일 (${['일','월','화','수','목','금','토'][d.getDay()]})`};// 7/8물때식: 음력 날짜 기반의 관용 물때명. 실제 조석 예보(API)와 별개입니다.
 let tideFormatter;
@@ -1162,7 +1162,7 @@ if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catc
 // 기존 출조 관리 화면의 자동 시작/인증 동작에는 영향을 주지 않습니다.
 let babaGameOpening = false;
 async function launchBabaGameFromTrips(){
-  if(babaGameOpening)return;
+  if(babaGameOpening||$('babaGameEntry')?.disabled)return;
   if(!token || !state)return msg('카카오 로그인 후 이용해 주세요.');
   if(state.profile?.status !== 'active')return msg('운영진 가입 승인 후 이용할 수 있습니다.');
   babaGameOpening=true;
