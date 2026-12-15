@@ -31,7 +31,7 @@ async function checkMember(authorization: string) {
   }
   return {status: 503};
 }
-const gameMaintenance = true;
+const gameMaintenance = false;
 const gamePaused = () => reply({error:'바바 대물낚시 점검 중입니다. 점검이 끝나면 다시 접속해 주세요.'},503);
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response(null, {headers});
