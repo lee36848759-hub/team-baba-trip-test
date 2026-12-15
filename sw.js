@@ -1,6 +1,6 @@
 const scope = self.registration.scope;
 const config = new URL('config.js', scope).href;
-const cacheName = 'baba-club-shell-v16-' + scope;
+const cacheName = 'baba-club-shell-v17-' + scope;
 const assets = ['./','./index.html','./app.js','./trip-push.js','./manifest.json','./baba-logo-192.png','./baba-logo-512.png'];
 
 self.addEventListener('install', event => {

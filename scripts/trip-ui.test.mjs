@@ -16,6 +16,7 @@ function frontend(answer){
     if(id==='detailCreatorCancellations'||id==='shareTrip')return null;
     if(!elements.has(id))elements.set(id,{
       classList:{add(){},remove(){},toggle(){}},style:{},dataset:{},
+      hidden:id==='rankingPreviewPanel',setAttribute(name,value){this[name]=value;},
       querySelectorAll:()=>[],addEventListener(){},focus(){this.focused=true;},value:''
     });
     return elements.get(id);
@@ -105,32 +106,43 @@ test('a changed account cannot reuse another member’s session or pending respo
   await assert.rejects(old,/로그인/);
   assert.equal(requests.length,2);
 });
-test('the ranking button opens annual rankings and keeps the schedule compact',async()=>{
+test('the home ranking list opens and closes in place, preserving the selected year',async()=>{
   const {run,element,requests}=frontend(({action})=>action==='data'?snapshot():{
     top:[{rank:1,nickname:'이전 순위',count:4}],myRanking:{rank:3,count:2}
   });
   await run('refresh()');
   assert.deepEqual(requests,[{action:'data',args:[]}]);
-  const rankingButton=html.match(/<button\b[^>]*id="tab-ranking"[^>]*onclick="([^"]+)"[^>]*>🏆 출조왕 리스트<\/button>/);
-  assert.ok(rankingButton);
-  assert.doesNotMatch(html,/id="rankingPreview"/);
+  const toggle=html.match(/<button\b[^>]*id="rankingPreviewToggle"[^>]*onclick="([^"]+)"/);
+  assert.ok(toggle);
+  assert.match(html,/id="stats"[\s\S]*id="rankingPreview"[\s\S]*<nav class="tabs">/);
+  assert.equal(element('rankingPreviewPanel').hidden,true);
   assert.doesNotMatch(element('view').innerHTML,/TOP 10/);
   assert.match(element('view').innerHTML,/내 신청: 확정/);
   assert.doesNotMatch(element('view').innerHTML,/지난해 출조|삭제된 출조/);
   assert.match(element('stats').innerHTML,/data-kpi="mine"><b>1<.*data-kpi="waitlist"><b>0</);
-  run("tab('mine')");
-  assert.match(element('view').innerHTML,/올해 출조/);
-  assert.doesNotMatch(element('view').innerHTML,/지난해 출조|삭제된 출조/);
-  run(rankingButton[1]);
-  assert.equal(element('rankingHeading').focused,true);
-  assert.match(element('view').innerHTML,/2026년 TOP 10.*출조왕.*14위/);
+  const toggleRanking=()=>run(toggle[1]);
+  toggleRanking();
+  assert.equal(element('rankingPreviewPanel').hidden,false);
+  assert.equal(element('rankingPreviewToggle')['aria-expanded'],'true');
+  assert.match(element('rankingPreviewTitle').textContent,/2026년 출조왕 TOP 10/);
+  assert.match(element('rankingPreviewResults').innerHTML,/출조왕/);
+  assert.match(element('rankingPreviewMine').textContent,/14위/);
+  assert.equal(run('active'),'trips');
   assert.equal(requests.length,1);
-  element('rankingYear').onchange({target:{value:'2025'}});
-  await nextTurn();
+  await run('renderRankingPreview(2025)');
   assert.equal(requests.length,2);
   assert.deepEqual(requests[1],{action:'getBabaRankingByYear',args:[2025]});
-  assert.match(element('rankingYearResults').innerHTML,/이전 순위/);
-  assert.match(element('rankingMyRank').textContent,/3위/);
+  assert.match(element('rankingPreviewResults').innerHTML,/이전 순위/);
+  assert.match(element('rankingPreviewMine').textContent,/3위/);
+  toggleRanking();
+  assert.equal(element('rankingPreviewPanel').hidden,true);
+  assert.equal(element('rankingPreviewToggle')['aria-expanded'],'false');
+  toggleRanking();
+  assert.equal(element('rankingPreviewYear').value,'2025');
+  assert.equal(requests.length,2);
+  run('openRanking(rankingPreviewYear)');
+  assert.equal(element('rankingHeading').focused,true);
+  assert.match(element('view').innerHTML,/2025년 TOP 10.*이전 순위.*3위/);
   await run('reloadBabaData()');
   await nextTurn();
   assert.deepEqual(requests.slice(2),requests.slice(0,2));
