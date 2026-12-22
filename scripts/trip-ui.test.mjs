@@ -186,3 +186,58 @@ test('a late failed refresh cannot replace a newer view or force a logout',async
   assert.equal(run('token'),'u1');
   assert.match(element('view').innerHTML,/올해 출조/);
 });
+
+test('roster date order and nickname search combine without another request or a changed default',async()=>{
+  const members=[
+    ['가람','2026-12-01'],['나래',''],['다온','2026-12-01'],
+    ['바다','2025-12-31'],['바람','2026-02-28'],['하늘','2026-02-30']
+  ].map(([nickname,createdAt])=>({nickname,createdAt,role:'member',status:'active'}));
+  const original=members.map(x=>x.nickname);
+  const {element,run,requests}=frontend(()=>members);
+  const names=()=>Array.from(element('rosterRows').innerHTML.matchAll(/<b>(.*?)<\/b>/g),m=>m[1]);
+  const sort=key=>element('rosterSort-'+key).onclick();
+  const search=value=>{element('rosterFilter').value=value;element('rosterFilter').oninput()};
+  await run("active='roster';state={profile:{role:'member',status:'active'}};showRoster()");
+  assert.match(element('view').innerHTML,/id="rosterSort-name" aria-pressed="true"/);
+  assert.match(element('view').innerHTML,/가입일 최신순/);
+  assert.match(element('view').innerHTML,/가입일 오래된 순/);
+  assert.deepEqual(names(),original);
+  sort('oldest');
+  assert.deepEqual(names(),['바다','바람','가람','다온','나래','하늘']);
+  assert.equal(element('rosterSort-oldest')['aria-pressed'],'true');
+  search(' 바 ');
+  assert.deepEqual(names(),['바다','바람']);
+  sort('newest');
+  assert.equal(element('rosterSort-oldest')['aria-pressed'],'false');
+  assert.deepEqual(names(),['바람','바다']);
+  assert.equal(element('rosterCount').textContent,'전체 6명 · 표시 2명');
+  search('없음');
+  assert.match(element('rosterRows').innerHTML,/검색 결과가 없습니다/);
+  search('');
+  assert.deepEqual(names(),['가람','다온','바람','바다','나래','하늘']);
+  assert.doesNotMatch(element('rosterRows').innerHTML,/data-roster-|회원번호/);
+  sort('name');
+  assert.deepEqual(names(),original);
+  assert.deepEqual(members.map(x=>x.nickname),original);
+  assert.deepEqual(requests.map(x=>x.action),['listBabaMemberRoster']);
+});
+
+test('sorting during load keeps admin actions on the right member and survives a roster reload',async()=>{
+  const members=[
+    {id:'self',nickname:'가온',createdAt:'2023-07-01',role:'admin',status:'active'},
+    {id:'b',nickname:'나래',createdAt:'2024-02-29',role:'member',status:'active'},
+    {id:'c',nickname:'바다',createdAt:'2024-02-28',role:'staff',status:'active'}
+  ];
+  const {element,run,requests}=frontend(()=>members);
+  const loading=run("active='roster';state={profile:{id:'self',role:'admin',status:'active'}};showRoster()");
+  element('rosterSort-newest').onclick();
+  await loading;
+  for(let i=0;i<2;i++){
+    if(i)await run('showRoster()');
+    const rows=element('rosterRows').innerHTML.split('<div class="approval-item row">').slice(1);
+    assert.match(rows[0],/<b>나래<\/b>.*data-roster-role-save="b".*data-roster-delete="b"/);
+    assert.match(rows[1],/<b>바다<\/b>.*data-roster-role-save="c".*data-roster-delete="c"/);
+    assert.doesNotMatch(rows[2],/data-roster-/);
+  }
+  assert.deepEqual(requests.map(x=>x.action),['listManagedMembers','listManagedMembers']);
+});

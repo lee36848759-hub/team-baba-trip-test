@@ -6,6 +6,9 @@
 body.baba-back-visible .wrap{padding-bottom:120px}
 #floatingBack{position:fixed;right:18px;bottom:20px;z-index:20;border-radius:40px;box-shadow:0 4px 16px #10364b55;padding:13px 18px;display:none}
 .kpi-link{cursor:pointer;transition:transform .12s}.kpi-link:hover{transform:translateY(-2px)}.kpi-link:focus-visible{outline:3px solid #126e89}
+.roster-order{display:grid;grid-template-columns:0.8fr 1fr 1.2fr;gap:5px;margin-bottom:14px}
+.roster-order button{min-width:0;padding:8px 2px;min-height:44px;font-size:clamp(12px,3.6vw,14px);background:#e9f1f5;color:#23485b;word-break:keep-all}
+.roster-order button[aria-pressed="true"]{background:#126e89;color:white}
 .ranking-toggle{width:100%;min-height:44px;text-align:left}
 .ranking-preview-heading{flex-wrap:wrap;margin-top:14px}
 .group-heading{font-size:15px;margin:20px 0 9px;border-bottom:1px solid #dce7ed;padding-bottom:7px}
@@ -913,21 +916,51 @@ async function archiveAllTripsUI(){
   catch(e){if(btn)btn.disabled=false;msg(e.message)}
 }
 
+const rosterOrders={name:'닉네임순',newest:'가입일 최신순',oldest:'가입일 오래된 순'};
+let rosterOrder='name';
+function orderRoster(members,order){
+  // The API already returns Korean nickname order. Keep it for ties and unknown dates.
+  if(order==='name')return members;
+  const direction=order==='oldest'?1:-1;
+  return members.map(member=>{
+    const day=member.createdAt;
+    const date=new Date(day+'T00:00:00Z');
+    const valid=/^\d{4}-\d{2}-\d{2}$/.test(day)&&Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===day;
+    return {member,key:valid?direction*date.getTime():Number.MAX_SAFE_INTEGER};
+  }).sort((a,b)=>a.key-b.key).map(row=>row.member);
+}
 async function showRoster(deleted=false){
   const canViewDeleted=admin()&&state.profile.status==='active';
   if(deleted&&!canViewDeleted)return;
   const isManager=!deleted&&superAdmin();
-  $('view').innerHTML=`<h2>${deleted?'삭제 회원 명부':'전체 회원 명부'}</h2>${canViewDeleted?`<button class="secondary" id="switchRoster">${deleted?'전체 회원 명부로':'삭제 회원 명부'}</button>`:''}<div class="card"><p class="muted">${deleted?'현재 삭제 처리된 회원 목록입니다.':isManager?'가입 회원 전체 목록입니다. 최고관리자는 회원 권한 변경·삭제가 가능합니다.':'회원 닉네임, 역할, 가입일을 확인할 수 있습니다. 회원 관리 권한은 최고관리자에게만 있습니다.'}</p><label>닉네임 검색</label><input id="rosterFilter" placeholder="닉네임으로 명부 검색"><div id="rosterCount" class="muted">명부 불러오는 중...</div><div id="rosterRows"></div></div>`;
+  $('view').innerHTML=`<h2>${deleted?'삭제 회원 명부':'전체 회원 명부'}</h2>${canViewDeleted?`<button class="secondary" id="switchRoster">${deleted?'전체 회원 명부로':'삭제 회원 명부'}</button>`:''}<div class="card"><p class="muted">${deleted?'현재 삭제 처리된 회원 목록입니다.':isManager?'가입 회원 전체 목록입니다. 최고관리자는 회원 권한 변경·삭제가 가능합니다.':'회원 닉네임, 역할, 가입일을 확인할 수 있습니다. 회원 관리 권한은 최고관리자에게만 있습니다.'}</p>
+    <label for="rosterFilter">닉네임 검색</label>
+    <input id="rosterFilter" placeholder="닉네임으로 명부 검색">
+    <div class="roster-order" role="group" aria-label="명부 정렬">
+      ${Object.entries(rosterOrders).map(([key,label])=>`<button type="button" id="rosterSort-${key}" aria-pressed="${key===rosterOrder}">${label}</button>`).join('')}
+    </div>
+    <div id="rosterCount" class="muted" role="status">명부 불러오는 중...</div><div id="rosterRows"></div></div>`;
   const target=$('rosterRows');
   if(canViewDeleted)$('switchRoster').onclick=()=>showRoster(!deleted);
+  let onOrderChange;
+  for(const key of Object.keys(rosterOrders)){
+    $('rosterSort-'+key).onclick=()=>{
+      if(key===rosterOrder)return;
+      $('rosterSort-'+rosterOrder).setAttribute('aria-pressed','false');
+      rosterOrder=key;
+      $('rosterSort-'+key).setAttribute('aria-pressed','true');
+      onOrderChange?.();
+    };
+  }
   try{
     const members=await call(deleted?'listDeletedMembers':isManager?'listManagedMembers':'listBabaMemberRoster',token);
     if(active!=='roster'||$('rosterRows')!==target)return;
     const roles={admin:'최고관리자',staff:'운영진',member:'일반회원'};
     const statuses={active:'활성',pending:'가입 대기',inactive:'비활성',deleted:'삭제됨'};
+    let ordered;
     const paint=()=>{
       const q=$('rosterFilter').value.trim().toLowerCase();
-      const items=members.filter(x=>x.nickname.toLowerCase().includes(q));
+      const items=ordered.filter(x=>x.nickname.toLowerCase().includes(q));
       $('rosterCount').textContent=`전체 ${members.length}명 · 표시 ${items.length}명`;
       $('rosterRows').innerHTML=items.length?items.map(x=>`<div class="approval-item row"><div><b>${esc(x.nickname)}</b> <span class="pill">${esc(statuses[x.status]||x.status)}</span><div class="muted">${esc(roles[x.role]||x.role)} · 가입일 ${esc(x.createdAt||'확인 불가')}${isManager?' · 회원번호 '+esc(x.id.slice(0,8))+'…':''}</div></div><div class="actions">${!isManager||x.id===state.profile.id||x.role==='admin'||x.status==='deleted'?'':`${x.status==='active'?`<select aria-label="${esc(x.nickname)} 회원 권한" data-roster-role="${esc(x.id)}" style="width:auto;margin:0;padding:9px"><option value="member" ${x.role==='member'?'selected':''}>일반회원</option><option value="staff" ${x.role==='staff'?'selected':''}>운영진</option><option value="admin">최고관리자</option></select><button class="secondary" data-roster-role-save="${esc(x.id)}" data-member-name="${esc(x.nickname)}">권한 저장</button>`:''}<button class="danger" data-roster-delete="${esc(x.id)}" data-member-name="${esc(x.nickname)}">삭제</button>`}</div></div>`).join(''):'검색 결과가 없습니다.';
       $('rosterRows').querySelectorAll('[data-roster-role-save]').forEach(b=>b.onclick=async()=>{
@@ -952,8 +985,9 @@ async function showRoster(deleted=false){
         catch(e){b.disabled=false;msg(e.message)}
       });
     };
-    $('rosterFilter').addEventListener('input',paint);
-    paint();
+    $('rosterFilter').oninput=paint;
+    onOrderChange=()=>{ordered=orderRoster(members,rosterOrder);paint()};
+    onOrderChange();
   }catch(e){if($('rosterRows')===target)$('rosterCount').textContent='명부 조회 실패: '+e.message;}
 }
 async function searchManagedMembersUI(){
