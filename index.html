@@ -12,6 +12,20 @@ body.baba-back-visible .wrap{padding-bottom:120px}
 .ranking-toggle{width:100%;min-height:44px;text-align:left}
 .ranking-preview-heading{flex-wrap:wrap;margin-top:14px}
 .group-heading{font-size:15px;margin:20px 0 9px;border-bottom:1px solid #dce7ed;padding-bottom:7px}
+/* 처음 가입하는 회원만 표시하는 홈 상단 이름 등록 배너 */
+.new-member-banner{border:1px solid #88c4d0;border-left:5px solid #126e89;background:linear-gradient(135deg,#f0f9fb,#fff);padding:17px 18px}
+.new-member-banner .onboarding-heading{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.new-member-banner .onboarding-icon{display:grid;place-items:center;flex:none;width:42px;height:42px;border-radius:12px;background:#10364b;color:#fff;font-size:23px}
+.new-member-banner .onboarding-heading h2{margin:0;font-size:18px}
+.new-member-banner .onboarding-heading .pill{margin-bottom:4px}
+.new-member-banner p{margin:8px 0 13px;line-height:1.6;font-size:14px;word-break:keep-all;overflow-wrap:anywhere}
+.new-member-banner .onboarding-input-row{display:flex;gap:8px;align-items:stretch;margin-top:6px}
+.new-member-banner input{min-width:0;flex:1;margin:0}
+.new-member-banner button{flex:none;min-height:44px;white-space:nowrap}
+.new-member-banner .onboarding-status{min-height:0;margin:8px 0 0;color:#9c4650;font-weight:600;font-size:13px}
+.new-member-banner .onboarding-status:empty{display:none}
+@media(max-width:420px){.new-member-banner{padding:14px}.new-member-banner .onboarding-input-row{flex-direction:column}.new-member-banner button{width:100%}}
+
 </style><style>
 /* 출조 목록: 날짜는 상단 전체 너비, 상세 내용은 아래로 배치 */
 .card.trip{display:flex;flex-direction:column;align-items:stretch;gap:10px;min-width:0}
@@ -25,7 +39,24 @@ body.baba-back-visible .wrap{padding-bottom:120px}
 .baba-rules{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.85;font-size:14px;color:#243e4d}.baba-rules h2{margin-bottom:12px}</style></head><body><header><div class="club-header"><img class="club-header-logo" src="./team-baba-header-logo.jpg" width="487" height="399" alt="" aria-hidden="true"><div><strong>TEAM BABA</strong><small>Fishing Clubs · 출조 통합 관리</small></div></div></header><main class="wrap">
 <section id="clubStartup" class="card hidden" aria-live="polite"><h2>출조 프로그램 연결 지연</h2><p id="clubStartupStep"></p></section>
 <section id="loginPanel" class="card hidden"><h2>회원 로그인</h2><p id="loginNotice" role="status" hidden></p><button type="button" id="kakaoLoginButton" onclick="kakaoLogin()" style="background:#FEE500;color:#191919;width:100%;margin-bottom:12px">카카오로 로그인 / 회원가입</button></section>
-<section id="appPanel" class="hidden"><div class="card row"><div><b id="hello"></b><div class="muted" id="role"></div></div><div class="actions" style="margin-top:0"><button type="button" class="secondary" id="reloadDataButton" onclick="reloadBabaData()" title="다른 회원이 수정한 최신 출조 일정과 신청 현황을 불러옵니다">↻ 데이터 새로고침</button><button class="secondary" onclick="signOut()">로그아웃</button></div></div><div class="grid" id="stats"></div>
+<section id="appPanel" class="hidden"><div class="card row"><div><b id="hello"></b><div class="muted" id="role"></div></div><div class="actions" style="margin-top:0"><button type="button" class="secondary" id="reloadDataButton" onclick="reloadBabaData()" title="다른 회원이 수정한 최신 출조 일정과 신청 현황을 불러옵니다">↻ 데이터 새로고침</button><button class="secondary" onclick="signOut()">로그아웃</button></div></div>
+<section id="firstNameBanner" class="card new-member-banner" hidden aria-labelledby="firstNameTitle">
+  <div class="onboarding-heading">
+    <span class="onboarding-icon" aria-hidden="true">👤</span>
+    <div><span class="pill">첫 가입</span><h2 id="firstNameTitle">팀바바 이름 등록</h2></div>
+  </div>
+  <p>어서 오세요! 운영진이 회원을 확인할 수 있도록 단체 카톡방과 같은 이름을 등록해 주세요.<br><span class="muted">예: 홍길동82 (이름 + 출생연도 두 자리)</span></p>
+  <form id="firstNameForm" onsubmit="event.preventDefault();saveFirstMemberName()">
+    <label for="firstMemberName">출조프로그램 이름 (2~20자)</label>
+    <div class="onboarding-input-row">
+      <input type="text" id="firstMemberName" maxlength="20" autocomplete="off" placeholder="예: 홍길동82" aria-describedby="firstNameHelp firstNameError">
+      <button id="saveFirstNameButton" type="submit">이름 등록</button>
+    </div>
+    <p class="onboarding-status" id="firstNameError" role="alert"></p>
+    <p id="firstNameHelp" class="muted" style="font-size:12px;margin-bottom:0">이름을 저장해도 가입은 운영진 승인 후 완료됩니다.</p>
+  </form>
+</section>
+<div class="grid" id="stats"></div>
 <section id="rankingPreview" class="card">
   <button type="button" id="rankingPreviewToggle" class="secondary row ranking-toggle" aria-expanded="false" aria-controls="rankingPreviewPanel" onclick="toggleRankingPreview()">
     <span>🏆 출조왕 리스트</span><span id="rankingPreviewToggleLabel" aria-hidden="true">펼치기 ▾</span>
@@ -188,10 +219,55 @@ async function startClub(){
  await refresh();
 }
 
+// The server assigns an anonymous nickname only to first-time applicants.
+let firstNameMemberId='',firstNameSaving=false;
+function needsFirstMemberName(profile=state?.profile){
+  return Boolean(profile?.id && profile.status==='pending' && /^가입대기(?:_|$)/.test(String(profile.nickname||'').trim()));
+}
+function renderFirstMemberName(){
+  const banner=$('firstNameBanner'), input=$('firstMemberName'), button=$('saveFirstNameButton'), error=$('firstNameError');
+  const needsName=needsFirstMemberName();
+  const memberId=needsName?String(state.profile.id):'';
+  if(firstNameMemberId!==memberId){
+    firstNameMemberId=memberId;input.value='';error.textContent='';
+  }
+  banner.hidden=!needsName;
+  input.disabled=button.disabled=firstNameSaving;
+  button.textContent=firstNameSaving?'저장 중…':'이름 등록';
+}
+async function saveFirstMemberName(){
+  if(!token||!needsFirstMemberName()||firstNameSaving)return;
+  const owner=token, id=String(state.profile.id), name=$('firstMemberName').value.trim();
+  const error=$('firstNameError');
+  error.textContent='';
+  if(name.length<2||name.length>20||/[<>\r\n]/.test(name)||/^가입대기(?:_|$)/.test(name)){
+    error.textContent='카톡방에서 사용하는 이름을 2~20자로 입력해 주세요.';$('firstMemberName').focus();return;
+  }
+  firstNameSaving=true;renderFirstMemberName();
+  try{
+    // Reuse the existing, authenticated self-only nickname write; never approve membership.
+    const saved=await call('setBabaNickname',owner,name);
+    if(saved!==true)throw new Error('이름 저장을 확인하지 못했습니다. 다시 시도해 주세요.');
+    if(owner!==token||String(state?.profile?.id)!==id)return;
+    state.profile={...state.profile,nickname:name};
+    $('hello').textContent=name+' 님';
+    renderFirstMemberName();
+    await refresh();
+    if(owner===token&&String(state?.profile?.id)===id)msg(pendingMember()?'이름 등록 완료! 운영진 가입 승인을 기다려 주세요.':'이름을 저장했습니다.');
+  }catch(e){
+    if(owner===token&&String(state?.profile?.id)===id&&needsFirstMemberName()){
+      error.textContent=String(e?.message||'이름을 저장하지 못했습니다. 다시 시도해 주세요.');
+    }
+  }finally{
+    firstNameSaving=false;
+    renderFirstMemberName();
+  }
+}
 function setClubState(result){
     state=result;rankingYearCache={};clubReads.clear();
     if(!admin()&&['admin','past'].includes(active))active='trips';
-    $('hello').textContent=state.profile.nickname+' 님';
+    $('hello').textContent=(needsFirstMemberName()?'신규 회원':state.profile.nickname)+' 님';
+    renderFirstMemberName();
     $('role').textContent=pendingMember()?'가입 승인 대기':superAdmin()?'최고관리자':admin()?'운영진 계정':'일반 회원';
     ['create','mine'].forEach(n=>$('tab-'+n).style.display=pendingMember()?'none':'');$('tab-admin').style.display=admin()?'':'none';
     $('tab-roster').style.display='';

@@ -124,3 +124,28 @@ test('a late transaction sees the committed receipt, first request changes just 
   assert.equal(first,second);
   assert.equal(saves,1);
 });
+
+test('pending member may set own nickname without approving membership or modifying any other person',async()=>{
+  const s=seed();
+  const n=s.Members[1];
+  n.status='pending'; n.nickname='가입대기_fixture';
+  const previousAdmin=structuredClone(s.Members[0]);
+  await assert.rejects(()=>applyRules(structuredClone(s),'12','setBabaNickname',['테스트']),/이미 사용/);
+  await assert.rejects(()=>applyRules(structuredClone(s),'12','setBabaNickname',['가']),/2~20자/);
+  const {result,delta}=await applyRules(s,'12','setBabaNickname',['홍길동82']);
+  assert.equal(result,true);
+  assert.deepEqual(Object.keys(delta),['Members','Audit']);
+  assert.equal(delta.Members.length,1);
+  assert.equal(delta.Members[0].id,'n');
+  assert.equal(delta.Members[0].nickname,'홍길동82');
+  assert.equal(delta.Members[0].status,'pending');
+  assert.equal(delta.Members[0].role,'member');
+  assert.deepEqual(s.Members[0],previousAdmin);
+  const pendingList=await runClub(s,'11','pendingKakaoMembers',[]);
+  assert.equal(pendingList.length,1);
+  assert.equal(pendingList[0].id,'n');
+  assert.equal(pendingList[0].nickname,'홍길동82');
+  assert.equal(n.status,'pending');
+  await assert.rejects(()=>applyRules(s,'12','decideKakaoMember',['n',true]),/권한|운영진/);
+  assert.equal(n.status,'pending');
+});

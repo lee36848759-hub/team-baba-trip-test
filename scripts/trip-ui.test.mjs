@@ -241,3 +241,84 @@ test('sorting during load keeps admin actions on the right member and survives a
   }
   assert.deepEqual(requests.map(x=>x.action),['listManagedMembers','listManagedMembers']);
 });
+
+test('first name banner appears only for pending anonymous applicant and preserves typed input on refresh',async()=>{
+  let result=snapshot();
+  result.profile={...result.profile,status:'pending',nickname:'가입대기_ab12cd'};
+  const {run,element,requests}=frontend(()=>structuredClone(result));
+  await run('refresh()');
+  assert.equal(element('firstNameBanner').hidden,false);
+  assert.equal(element('hello').textContent,'신규 회원 님');
+  assert.equal(element('firstMemberName').value,'');
+  assert.equal(element('tab-create').style.display,'none');
+  assert.equal(element('tab-mine').style.display,'none');
+  element('firstMemberName').value='홍길동82';
+  await run('reloadBabaData()');
+  assert.equal(element('firstMemberName').value,'홍길동82');
+  result.profile.nickname='홍길동82';
+  await run('refresh()');
+  assert.equal(element('firstNameBanner').hidden,true);
+  assert.equal(element('firstMemberName').value,'');
+  assert.equal(element('role').textContent,'가입 승인 대기');
+  result.profile={...result.profile,status:'active',nickname:'가입대기_ab12cd'};
+  await run('refresh()');
+  assert.equal(element('firstNameBanner').hidden,true);
+  assert.ok(requests.every(r=>r.action==='data'));
+});
+
+test('name registration validates input, refuses placeholder, recovers from duplicate, and disappears after committed save',async()=>{
+  const result=snapshot();
+  result.profile={...result.profile,status:'pending',nickname:'가입대기_ab12cd'};
+  const {run,element,requests}=frontend(({action,args})=>{
+    if(action==='data')return structuredClone(result);
+    assert.equal(action,'setBabaNickname');
+    if(args[0]==='중복회원82')throw Error('이미 사용 중인 닉네임입니다.');
+    assert.equal(args[0],'홍길동82');
+    result.profile.nickname=args[0];
+    return true;
+  });
+  await run('refresh()');
+  for(const bad of ['', '가','가입대기_ab12cd','<script>','가\n나다','가'.repeat(21)]){
+    element('firstMemberName').value=bad;
+    await run('saveFirstMemberName()');
+    assert.match(element('firstNameError').textContent,/2~20자/);
+  }
+  assert.equal(requests.length,1);
+  element('firstMemberName').value='중복회원82';
+  await run('saveFirstMemberName()');
+  assert.match(element('firstNameError').textContent,/이미 사용/);
+  assert.equal(element('firstNameBanner').hidden,false);
+  assert.equal(element('firstMemberName').value,'중복회원82');
+  element('firstMemberName').value=' 홍길동82 ';
+  await run('saveFirstMemberName()');
+  assert.equal(element('firstNameBanner').hidden,true);
+  assert.equal(element('hello').textContent,'홍길동82 님');
+  assert.equal(element('role').textContent,'가입 승인 대기');
+  assert.equal(element('tab-create').style.display,'none');
+  assert.deepEqual(requests.filter(r=>r.action!=='data').map(r=>r.args),[['중복회원82'],['홍길동82']]);
+  await run('saveFirstMemberName()');
+  assert.equal(requests.filter(r=>r.action==='setBabaNickname').length,2);
+});
+
+test('rapid double submission writes the new name once and does not grant approval',async()=>{
+  const result=snapshot();
+  result.profile={...result.profile,status:'pending',nickname:'가입대기_ab12cd'};
+  const wait=Promise.withResolvers();
+  const {run,element,requests}=frontend(async ({action,args})=>{
+    if(action==='data')return structuredClone(result);
+    await wait.promise;
+    result.profile.nickname=args[0];
+    return true;
+  });
+  await run('refresh()');
+  element('firstMemberName').value='홍길동82';
+  const first=run('saveFirstMemberName()');
+  const second=run('saveFirstMemberName()');
+  await second;
+  assert.equal(element('saveFirstNameButton').disabled,true);
+  wait.resolve();
+  await first;
+  assert.equal(requests.filter(r=>r.action==='setBabaNickname').length,1);
+  assert.equal(element('firstNameBanner').hidden,true);
+  assert.equal(element('role').textContent,'가입 승인 대기');
+});
